@@ -1,11 +1,15 @@
-# SST Drivers 1.4 · Android, escritorio y nube
+# SST Drivers 1.4.1 · Android, escritorio y nube
 
 App Android en Kotlin/Jetpack Compose y aplicación administrativa de escritorio, conectadas al proyecto Firebase **drivers-sst**. Authentication y Firestore conservan el plan **Spark**. Cloudflare Workers añade las operaciones administrativas de contraseña. No se añadió método de pago ni se activó Cloud Functions.
 
+Código privado: [Teemofizz/drivers-sst](https://github.com/Teemofizz/drivers-sst). Flujo de ramas, verificaciones y entrega: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+La versión 1.4.1 elimina el segundo logo de bienvenida en Android e incorpora un calendario propio en escritorio, con navegación por mes, año y día. Las fechas sin asistencia se pueden seleccionar y muestran un informe vacío; no bloquean el calendario.
+
 ## Aplicación de escritorio para la compañía
 
-- **Windows 10/11 x64:** `releases/desktop/SST-Administration-1.4.0-Windows-Portable.exe`. Copiar ese archivo al PC y hacer doble clic. No necesita Node, un navegador ni Terminal, y el Mac personal puede estar apagado.
-- **Este Mac:** `/Users/jeremy/Applications/SST Administration.app`, abierta también mediante `Abrir Administracion SST.command`. ZIP en `releases/desktop/SST-Administration-1.4.0-macOS-arm64.zip`.
+- **Windows 10/11 x64:** `releases/desktop/SST-Administration-1.4.1-Windows-Portable.exe`. Copiar ese archivo al PC y hacer doble clic. No necesita Node, un navegador ni Terminal, y el Mac personal puede estar apagado.
+- **Este Mac:** `/Users/jeremy/Applications/SST Administration.app`, abierta también mediante `Abrir Administracion SST.command`. ZIP en `releases/desktop/SST-Administration-1.4.1-macOS-arm64.zip`.
 - Ambas necesitan internet para Firebase y Cloudflare. Cuenta administrativa existente: `admin-sst`, con su contraseña privada habitual.
 - La interfaz viaja dentro de la aplicación; no depende de `localhost:4173`. El servidor web provisional se detuvo.
 - Logo actualizado al símbolo sin letras. El administrador puede establecer una nueva contraseña, verla durante el cambio y copiarla. Las contraseñas existentes no se recuperan ni se guardan como texto legible.

@@ -1,10 +1,10 @@
-# SST Administration · escritorio 1.4
+# SST Administration · escritorio 1.4.1
 
 Esta es la aplicación de escritorio empaquetada con Electron. La interfaz y su runtime viajan dentro de la distribución. **No inicia un servidor web local, no usa el puerto 4173 y no requiere Node, npm, Android Studio ni mantener una Terminal abierta en el computador de la compañía.**
 
 ## Windows de la compañía
 
-Archivo de entrega: `releases/desktop/SST-Administration-1.4.0-Windows-Portable.exe`.
+Archivo de entrega: `releases/desktop/SST-Administration-1.4.1-Windows-Portable.exe`.
 
 1. Copiar ese único archivo al Windows de la compañía, por ejemplo a una carpeta SST.
 2. Hacer doble clic. Es una distribución portátil: extrae sus componentes para ejecutarse y abre su propia ventana.
@@ -15,7 +15,11 @@ Objetivo: Windows 10/11 de 64 bits (Intel/AMD). El lanzador NSIS es PE32 y conti
 
 ## Prueba en este Mac
 
-La versión de prueba Apple Silicon está instalada en `/Users/jeremy/Applications/SST Administration.app`; el ZIP transferible está en `releases/desktop/SST-Administration-1.4.0-macOS-arm64.zip`. El acceso `Abrir Administracion SST.command` abre la aplicación instalada, no un navegador ni un puerto local. La versión Mac usa firma ad hoc para pruebas, sin notarización comercial. Instalarla en Applications, fuera de carpetas sincronizadas que puedan añadir metadatos a sus componentes.
+La versión de prueba Apple Silicon está instalada en `/Users/jeremy/Applications/SST Administration.app`; el ZIP transferible está en `releases/desktop/SST-Administration-1.4.1-macOS-arm64.zip`. El acceso `Abrir Administracion SST.command` abre la aplicación instalada, no un navegador ni un puerto local. La versión Mac usa firma ad hoc para pruebas, sin notarización comercial. Instalarla en Applications, fuera de carpetas sincronizadas que puedan añadir metadatos a sus componentes.
+
+## Consultar otras fechas
+
+Abrir **Hours & shifts / Horas y jornadas**, pulsar **Choose date / Elegir fecha** y seleccionar día, mes y año. Las flechas de la barra cambian al día anterior o siguiente. También puede escribirse `YYYY-MM-DD`. Las fechas sin marcaciones muestran un informe vacío y cero horas; siguen estando disponibles para consulta.
 
 ## Servicios en la nube
 

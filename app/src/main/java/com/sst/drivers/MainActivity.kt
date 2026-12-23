@@ -256,7 +256,6 @@ class MainActivity : ComponentActivity() {
         Spacer(Modifier.height(12.dp))
         Surface(color = Navy, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(26.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Image(painterResource(R.drawable.sst_symbol), stringResource(R.string.company_logo), Modifier.size(140.dp).clip(RoundedCornerShape(18.dp)).align(Alignment.CenterHorizontally))
                 Text(stringResource(R.string.welcome), fontSize = 31.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(stringResource(R.string.login_intro), fontSize = 18.sp, lineHeight = 26.sp, color = Color(0xFFBFD3D8))
             }

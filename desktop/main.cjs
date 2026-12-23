@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 
 const origin = 'sst://admin';
+if (!app.isPackaged && process.env.SST_TEST_USER_DATA_DIR) app.setPath('userData', path.resolve(process.env.SST_TEST_USER_DATA_DIR));
 protocol.registerSchemesAsPrivileged([{ scheme: 'sst', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.setAppUserModelId('com.sst.administration');
 const single = app.requestSingleInstanceLock();

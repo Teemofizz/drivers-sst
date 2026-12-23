@@ -1,0 +1,86 @@
+// Read-only desktop acceptance test. Uses existing sample history; creates no shifts or driver profiles.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron, expect } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { getFirestore, collection, query, where, getDocsFromServer, terminate } from 'firebase/firestore';
+import { dayKey } from '../src/domain.js';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const accounts = JSON.parse(fs.readFileSync(path.join(root,'.local/cuentas-piloto.json'),'utf8'));
+const admin = accounts.find(a => a.employeeId === 'admin-sst'), pilot = accounts.find(a => a.employeeId === 'sst-prueba');
+const config = JSON.parse(fs.readFileSync(path.join(root,'admin-local/src/firebase-config.json'),'utf8'));
+const app = initializeApp(config,'calendar-verification'), auth = getAuth(app), db = getFirestore(app);
+const errors = [];
+let electron;
+let page;
+try {
+  await signInWithEmailAndPassword(auth,`${admin.employeeId}@drivers.sst.invalid`,admin.password);
+  const history = await getDocsFromServer(query(collection(db,'shifts'),where('uid','==',pilot.uid)));
+  const sample = history.docs.filter(d => d.data().demo === true).sort((a,b)=>b.data().startedAt.toMillis()-a.data().startedAt.toMillis())[0];
+  assert.ok(sample,'Sample history is required.');
+  const sampleDay = dayKey(sample.data().startedAt.toMillis());
+  const isolated = path.join(root,'.local/electron-tests',`calendar-${Date.now()}`);
+  fs.mkdirSync(isolated,{recursive:true,mode:0o700});
+  electron = await _electron.launch({executablePath:path.join(root,'desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),args:[path.join(root,'desktop')],env:{...process.env,SST_TEST_USER_DATA_DIR:isolated}});
+  page = await electron.firstWindow(); page.setDefaultTimeout(10000);
+  page.on('pageerror',error=>errors.push(error.message));
+  await expect(page.getByRole('heading',{name:'Administration',exact:true})).toBeVisible({timeout:30000});
+  await page.getByLabel('Employee ID',{exact:true}).fill(admin.employeeId);
+  await page.getByLabel('Password',{exact:true}).fill(admin.password);
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Your drivers',exact:true})).toBeVisible({timeout:30000});
+  await expect(page.getByRole('button',{name:'Hours & shifts',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Hours & shifts',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Choose date',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Choose date',exact:true}).click();
+  const calendar = page.getByRole('dialog');
+  const originalMonth = Number(await calendar.getByLabel('Month',{exact:true}).inputValue());
+  const previous = originalMonth === 1 ? 12 : originalMonth-1;
+  await calendar.getByRole('button',{name:'Previous month',exact:true}).click();
+  await expect(calendar.getByLabel('Month',{exact:true})).toHaveValue(String(previous));
+  await calendar.getByRole('button',{name:'Next month',exact:true}).click();
+  await expect(calendar.getByLabel('Month',{exact:true})).toHaveValue(String(originalMonth));
+  await calendar.getByRole('button',{name:'Cancel',exact:true}).click();
+  async function selectDay(day) {
+    await expect(page.getByRole('button',{name:'Choose date',exact:true})).toBeEnabled();
+    await page.getByRole('button',{name:'Choose date',exact:true}).click();
+    const [year,month] = day.split('-').map(Number), dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Month',{exact:true}).selectOption(String(month));
+    await dialog.getByLabel('Year',{exact:true}).fill(String(year));
+    await dialog.getByLabel('Year',{exact:true}).press('Tab');
+    const button = dialog.locator(`[data-calendar-date="${day}"]`);
+    await expect(button).toBeEnabled(); await button.click();
+    await expect(page.getByLabel('View date',{exact:true})).toHaveValue(day);
+    await expect(page.getByRole('button',{name:'Choose date',exact:true})).toBeEnabled();
+  }
+  await selectDay('2099-02-17');
+  await expect(page.getByText('No shifts for this date.',{exact:true})).toBeVisible();
+  await expect(page.locator('.work-total strong')).toHaveText('0 h 0 min');
+  await page.getByRole('button',{name:'Next day',exact:true}).click();
+  await expect(page.getByLabel('View date',{exact:true})).toHaveValue('2099-02-18');
+  await page.getByRole('button',{name:'Previous day',exact:true}).click();
+  await expect(page.getByLabel('View date',{exact:true})).toHaveValue('2099-02-17');
+  await selectDay(sampleDay);
+  await expect(page.getByRole('heading',{name:'Demo hours',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Choose date',exact:true}).click();
+  await page.screenshot({path:path.join(root,'docs/screenshots/desktop-calendar-en.png')});
+  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByLabel('Language / Idioma').selectOption('es');
+  await page.getByRole('button',{name:'Elegir fecha',exact:true}).click();
+  await expect(page.getByRole('dialog').getByText('Selecciona cualquier día. Las fechas sin asistencia muestran un informe vacío.',{exact:true})).toBeVisible();
+  await page.screenshot({path:path.join(root,'docs/screenshots/desktop-calendar-es.png')});
+  await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+  assert.deepEqual(errors,[]);
+  console.log('Calendario real en Electron aprobado: meses anteriores/siguientes, selección de año, días sin registros, días con datos, navegación diaria e idioma EN/ES.');
+  console.log('No se crearon jornadas ni se modificaron cuentas.');
+} catch(error) {
+  console.error('Renderer errors:',JSON.stringify(errors));
+  if(page) console.error('Calendar DOM:',await page.getByRole('dialog').innerText().catch(()=> 'No dialog'));
+  console.error(String(error.stack||error).replaceAll(admin.password,'[REDACTED]')); process.exitCode=1;
+} finally {
+  if(electron) await electron.close();
+  await signOut(auth); await terminate(db); await deleteApp(app);
+}

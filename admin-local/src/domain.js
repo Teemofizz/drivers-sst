@@ -2,7 +2,7 @@ export const zone = 'America/Lower_Princes';
 export const siteIds = ['sst-office', 'airport', 'plantation'];
 export function dayKey(ms) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}`;
+  return `${String(p.year).padStart(4,'0')}-${p.month}-${p.day}`;
 }
 export function dayBounds(day) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('invalid-date');
