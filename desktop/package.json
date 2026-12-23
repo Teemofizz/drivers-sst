@@ -1,0 +1,56 @@
+{
+  "name": "sst-administration",
+  "version": "1.4.0",
+  "description": "SST Administration for Windows and macOS",
+  "main": "main.cjs",
+  "author": "St Maarten Sightseeing Tours",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack:windows": "electron-builder --win zip --x64",
+    "pack:portable": "electron-builder --win portable --x64",
+    "pack:mac": "node build-mac.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.sst.administration",
+    "productName": "SST Administration",
+    "directories": {
+      "output": "../releases/desktop"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "ui/**/*",
+      "icon.png"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "zip"
+      ],
+      "icon": "icon.png",
+      "artifactName": "SST-Administration-${version}-Windows-${arch}.${ext}",
+      "signExecutable": false
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ],
+      "icon": "icon.png",
+      "category": "public.app-category.business",
+      "identity": "-",
+      "artifactName": "SST-Administration-${version}-macOS-${arch}.${ext}",
+      "hardenedRuntime": false
+    },
+    "portable": {
+      "artifactName": "SST-Administration-${version}-Windows-Portable.exe",
+      "requestExecutionLevel": "user"
+    },
+    "afterPack": "./after-pack.cjs"
+  }
+}

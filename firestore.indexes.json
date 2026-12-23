@@ -1,0 +1,1 @@
+{ "indexes": [{ "collectionGroup": "shifts", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "uid", "order": "ASCENDING" }, { "fieldPath": "startedAt", "order": "DESCENDING" }] }], "fieldOverrides": [] }

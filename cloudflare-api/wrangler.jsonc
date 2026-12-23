@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sst-admin-api",
+  "account_id": "b19f532f4b72353dd0ade5dc72d87575",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "vars": { "FIREBASE_PROJECT_ID": "drivers-sst", "ALLOWED_ORIGINS": "sst://admin,http://127.0.0.1:4173" },
+  "observability": { "enabled": false }
+}

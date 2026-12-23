@@ -1,0 +1,211 @@
+import './style.css';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db, administrator, login, getDrivers, createDriver, updateDriver, resetDriverPassword, getSites, saveSite, getReport, serverNow } from './firebase.js';
+import { messages } from './i18n.js';
+import { escapeHtml as esc, dayKey, dayBounds, duration, zone, siteIds } from './domain.js';
+
+const root = document.querySelector('#app');
+const dialog = document.querySelector('#dialog');
+const state = {
+  lang: localStorage.getItem('sst-admin-language') === 'es' ? 'es' : 'en', profile: null,
+  checking: true, busy: false, page: 'drivers', drivers: [], sites: [], search: '', showRemoved: false,
+  day: '', now: Date.now(), report: { rows: [], realMinutes: 0, demoMinutes: 0 }, notice: null
+};
+let generation = 0, unsubscribeProfile;
+const t = key => messages[state.lang][key] ?? key;
+const siteName = id => t({ 'sst-office': 'office', airport: 'airport', plantation: 'plantation' }[id]);
+const logo = (className = '') => `<img class="company-logo ${className}" src="/sst-symbol.png" alt="${esc(t('companyLogo'))}">`;
+const formatDate = ms => ms == null ? t('stillOpen') : new Intl.DateTimeFormat(state.lang, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
+const language = () => `<label class="language"><span aria-hidden="true">◎</span><select id="language" aria-label="Language / Idioma"><option value="en" ${state.lang === 'en' ? 'selected' : ''}>English</option><option value="es" ${state.lang === 'es' ? 'selected' : ''}>Español</option></select></label>`;
+const plus = '<span aria-hidden="true">＋</span>';
+function errorMessage(error) {
+  const code = error.code ?? error.message;
+  if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-email', 'auth/too-many-requests'].includes(code)) return t('invalidLogin');
+  return t({ 'admin-only': 'restricted', 'permission-denied': 'denied', 'unavailable': 'connection', 'auth/network-request-failed': 'connection',
+    'resource-exhausted': 'quota', 'auth/email-already-in-use': 'duplicate', 'duplicate-id': 'duplicate',
+    'invalid-account': 'invalidAccount', 'open-shift': 'openShiftError', 'driver-unavailable': 'driverUnavailable',
+    'invalid-driver': 'invalidDriver', 'invalid-site': 'invalidSite', 'invalid-date': 'invalidDate', 'profile-unconfirmed': 'unconfirmed'
+    , 'cloud-not-configured': 'cloudNotConfigured', 'recent-login-required': 'recentLogin', 'invalid-session': 'recentLogin',
+    'invalid-password': 'invalidNewPassword', 'driver-only': 'driverUnavailable', 'password-update-failed': 'passwordFailed',
+    'service-unavailable': 'passwordFailed', 'identity-service-unavailable': 'passwordFailed'
+  }[code] ?? 'genericError');
+}
+function notify(message = null, error = false) {
+  state.notice = message ? { message, error } : null;
+  for (const target of [document.querySelector('#notice'), dialog.open ? dialog.querySelector('#dialog-notice') : null]) {
+    if (!target) continue;
+    target.hidden = !message; target.className = `notice ${error ? 'error' : 'success'}`; target.textContent = message ?? '';
+  }
+}
+function controlsBusy(value) {
+  state.busy = value;
+  for (const el of document.querySelectorAll('button,input,select')) {
+    if (value) { el.dataset.wasDisabled = el.disabled ? 'true' : 'false'; el.disabled = true; }
+    else if ('wasDisabled' in el.dataset) { el.disabled = el.dataset.wasDisabled === 'true'; delete el.dataset.wasDisabled; }
+  }
+  root.setAttribute('aria-busy', String(value));
+}
+async function run(action, success) {
+  if (state.busy) return;
+  notify(); controlsBusy(true);
+  let complete = false;
+  try { await action(); complete = true; }
+  catch (error) { notify(errorMessage(error), true); }
+  finally { controlsBusy(false); }
+  if (complete) { render(); if (success) notify(t(success)); }
+}
+function closeDialog() { dialog.close(); dialog.replaceChildren(); }
+function openDialog(contents) {
+  dialog.innerHTML = `${contents}<div id="dialog-notice" role="alert" class="notice" hidden></div>`;
+  dialog.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeDialog));
+  dialog.showModal();
+}
+dialog.addEventListener('cancel', event => { if (state.busy) event.preventDefault(); });
+function field(label, name, value = '', attributes = '') {
+  return `<label class="field"><span>${esc(label)}</span><input name="${name}" value="${esc(value)}" ${attributes}></label>`;
+}
+function bindLanguage() {
+  document.querySelector('#language')?.addEventListener('change', event => {
+    state.lang = event.target.value; localStorage.setItem('sst-admin-language', state.lang); state.notice = null; render();
+  });
+}
+function render() {
+  document.documentElement.lang = state.lang;
+  document.title = `SST · ${t('administration')}`;
+  if (state.checking) {
+    root.innerHTML = `<main class="session-check">${logo()}<h1>SST</h1><p>${esc(t('checking'))}</p></main>`;
+    return;
+  }
+  if (!state.profile) {
+    root.innerHTML = `<main class="login-layout"><section class="login-brand"><div class="login-logo">${logo()}</div><div><p class="eyebrow">ST MAARTEN SIGHTSEEING TOURS</p><h1>${esc(t('welcome'))}</h1><p class="intro">${esc(t('intro'))}</p></div><p class="brand-footer">${esc(t('footer'))}</p></section><section class="login-panel"><div class="login-top">${language()}</div><div class="login-form-wrap"><span class="tag">${esc(t(window.sstDesktop?.enabled ? 'desktop' : 'local'))}</span><h2>${esc(t('administration'))}</h2><p class="muted">${esc(t('loginHelp'))}</p><div id="notice" role="alert" hidden></div><form id="login-form">${field(t('employeeId'), 'employeeId', '', 'required autocomplete="username" maxlength="30" autocapitalize="none" spellcheck="false"')}${field(t('password'), 'password', '', 'type="password" required autocomplete="current-password"')}<button class="primary wide" type="submit">${esc(t('signIn'))}<span aria-hidden="true">→</span></button></form><p class="fine-print">${esc(t('restricted'))}</p></div></section></main>`;
+    bindLanguage();
+    document.querySelector('#login-form').addEventListener('submit', event => {
+      event.preventDefault(); const data = new FormData(event.target);
+      run(() => login(data.get('employeeId'), data.get('password')));
+    });
+    if (state.notice) notify(state.notice.message, state.notice.error);
+    return;
+  }
+  root.innerHTML = `<div class="workspace"><aside class="sidebar"><div class="sidebar-brand">${logo()}<div><strong>SST</strong><span>${esc(t('administration'))}</span></div></div><p class="sidebar-label">${esc(t(window.sstDesktop?.enabled ? 'desktop' : 'local'))}</p><nav aria-label="${esc(t('administration'))}">${[['drivers','◉'],['reports','◷'],['sites','⌖']].map(([page, icon]) => `<button data-page="${page}" class="nav-item ${state.page === page ? 'selected' : ''}" ${state.page === page ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span>${esc(t(page))}<span class="nav-arrow" aria-hidden="true">›</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="profile-mark">${esc(state.profile.name.slice(0, 1))}</div><div><small>${esc(t('adminLabel'))}</small><strong>${esc(state.profile.name)}</strong><span>${esc(state.profile.employeeId)}</span></div><button id="sign-out" class="sign-out">${esc(t('signOut'))} ↗</button></div></aside><main class="main"><header class="topbar"><div><span class="eyebrow">${esc(t('company'))}</span><p>${esc(new Intl.DateTimeFormat(state.lang, { timeZone: zone, dateStyle: 'full' }).format(new Date(state.now)))}</p></div><div class="topbar-actions"><span class="connection ${navigator.onLine ? '' : 'offline'}"><i></i>${esc(t(navigator.onLine ? 'online' : 'offline'))}</span>${language()}</div></header><div class="content"><div id="notice" role="alert" hidden></div><div id="page"></div></div><footer class="workspace-footer">SST · ${esc(t('footer'))}</footer></main></div>`;
+  bindLanguage();
+  document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => run(async () => {
+    const page = button.dataset.page;
+    if (page === 'drivers') state.drivers = await getDrivers();
+    if (page === 'sites') state.sites = await getSites();
+    if (page === 'reports') state.report = await getReport(state.day);
+    state.page = page;
+  })));
+  document.querySelector('#sign-out').addEventListener('click', () => run(() => signOut(auth)));
+  if (state.page === 'drivers') renderDrivers();
+  if (state.page === 'reports') renderReport();
+  if (state.page === 'sites') renderSites();
+  if (state.notice) notify(state.notice.message, state.notice.error);
+}
+function renderDrivers() {
+  const current = state.drivers.filter(d => !d.deletedAt);
+  document.querySelector('#page').innerHTML = `<section class="page-heading"><div><p class="eyebrow">${esc(t('drivers'))}</p><h1>${esc(t('driversTitle'))}</h1><p class="muted">${esc(t('driversHelp'))}</p></div><button id="add-driver" class="primary">${plus}${esc(t('addDriver'))}</button></section><section class="stat-grid"><article class="stat"><span>${esc(t('activeDrivers'))}</span><strong>${current.filter(d => d.active).length}</strong><i class="stat-line mint"></i></article><article class="stat"><span>${esc(t('openShifts'))}</span><strong>${current.filter(d => d.openShift).length}</strong><i class="stat-line cyan"></i></article><article class="stat"><span>${esc(t('suspendedDrivers'))}</span><strong>${current.filter(d => !d.active).length}</strong><i class="stat-line orange"></i></article></section><section class="panel"><div class="table-toolbar"><label class="search"><span aria-hidden="true">⌕</span><input id="driver-search" aria-label="${esc(t('search'))}" placeholder="${esc(t('search'))}" value="${esc(state.search)}"></label><div class="toolbar-actions"><label class="check"><input id="show-removed" type="checkbox" ${state.showRemoved ? 'checked' : ''}>${esc(t('showRemoved'))}</label><button id="refresh-drivers" class="secondary">↻ ${esc(t('refresh'))}</button></div></div><div id="driver-table" class="table-scroll"></div></section>`;
+  renderDriverTable();
+  document.querySelector('#driver-search').addEventListener('input', event => { state.search = event.target.value; renderDriverTable(); });
+  document.querySelector('#show-removed').addEventListener('change', event => { state.showRemoved = event.target.checked; renderDriverTable(); });
+  document.querySelector('#refresh-drivers').addEventListener('click', () => run(async () => { state.drivers = await getDrivers(); }));
+  document.querySelector('#add-driver').addEventListener('click', addDriverDialog);
+}
+function renderDriverTable() {
+  const rows = state.drivers.filter(d => (state.showRemoved || !d.deletedAt) && `${d.name} ${d.employeeId}`.toLowerCase().includes(state.search.toLowerCase().trim()));
+  document.querySelector('#driver-table').innerHTML = rows.length ? `<table><thead><tr><th>${esc(t('drivers'))}</th><th>${esc(t('status'))}</th><th>${esc(t('shift'))}</th><th class="align-right">${esc(t('actions'))}</th></tr></thead><tbody>${rows.map(driver => `<tr><td><div class="driver-cell"><div class="avatar">${esc(driver.name.slice(0, 1))}</div><div><strong>${esc(driver.name)}</strong><small>${esc(driver.employeeId)}</small></div></div></td><td><span class="badge ${driver.deletedAt ? 'removed' : driver.active ? 'active' : 'suspended'}">${esc(t(driver.deletedAt ? 'removed' : driver.active ? 'active' : 'suspended'))}</span></td><td><span class="shift-label ${driver.openShift ? 'working' : ''}">${esc(t(driver.openShift ? 'onDuty' : 'offDuty'))}</span></td><td class="align-right">${!driver.deletedAt ? `<div class="row-actions"><button class="text-button" data-edit="${esc(driver.uid)}">${esc(t('editDriver'))}</button><button class="text-button" data-password="${esc(driver.uid)}">${esc(t('changePassword'))}</button><button class="text-button danger-text" data-remove="${esc(driver.uid)}" ${driver.openShift ? `disabled title="${esc(t('openShiftError'))}"` : ''}>${esc(t('removeDriver'))}</button></div>` : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty-state">${esc(t('noDrivers'))}</div>`;
+  document.querySelectorAll('[data-edit]').forEach(button => button.addEventListener('click', () => editDriverDialog(state.drivers.find(d => d.uid === button.dataset.edit))));
+  document.querySelectorAll('[data-remove]').forEach(button => button.addEventListener('click', () => removeDriverDialog(state.drivers.find(d => d.uid === button.dataset.remove))));
+  document.querySelectorAll('[data-password]').forEach(button => button.addEventListener('click', () => passwordDialog(state.drivers.find(d => d.uid === button.dataset.password))));
+}
+function passwordDialog(driver) {
+  openDialog(`<header class="dialog-heading"><h2 id="dialog-title">${esc(t('changePassword'))}</h2><strong>${esc(driver.name)}</strong><small>${esc(driver.employeeId)}</small></header><p class="field-help">${esc(t('passwordPrivacy'))}</p><form id="password-form">${field(t('newPassword'), 'newPassword', '', 'type="password" required minlength="8" maxlength="128" autocomplete="new-password"')}<div class="password-tools"><label class="check"><input id="show-new-password" type="checkbox">${esc(t('showNewPassword'))}</label><button id="generate-password" class="text-button" type="button">${esc(t('generatePassword'))}</button></div>${field(t('adminPassword'), 'adminPassword', '', 'type="password" required autocomplete="current-password"')}<div class="dialog-actions"><button type="button" class="secondary" data-close>${esc(t('cancel'))}</button><button class="primary" type="submit">${esc(t('changePassword'))}</button></div></form>`);
+  const passwordInput = dialog.querySelector('[name="newPassword"]');
+  dialog.querySelector('#show-new-password').addEventListener('change', event => { passwordInput.type = event.target.checked ? 'text' : 'password'; });
+  dialog.querySelector('#generate-password').addEventListener('click', () => { passwordInput.value = crypto.randomUUID().replaceAll('-', '').slice(0, 20); });
+  let lastPassword, requestId;
+  dialog.querySelector('#password-form').addEventListener('submit', async event => {
+    event.preventDefault(); const values = new FormData(event.target), selected = values.get('newPassword');
+    if (selected !== lastPassword) { requestId = crypto.randomUUID(); lastPassword = selected; }
+    let result;
+    await run(async () => {
+      result = await resetDriverPassword(driver.uid, selected, values.get('adminPassword'), requestId);
+      closeDialog();
+    });
+    if (result?.updated) passwordReceipt(driver, selected, result.auditConfirmed);
+  });
+}
+function passwordReceipt(driver, password, auditConfirmed) {
+  openDialog(`<header class="dialog-heading"><h2 id="dialog-title">${esc(t('passwordSaved'))}</h2><strong>${esc(driver.name)}</strong><small>${esc(driver.employeeId)}</small></header>${field(t('newPassword'), 'passwordReceipt', password, 'type="password" readonly autocomplete="off"')}<label class="check"><input id="show-password-receipt" type="checkbox">${esc(t('showNewPassword'))}</label><p class="inline-note">${esc(t('passwordReceiptHelp'))}</p>${!auditConfirmed ? `<p class="notice error">${esc(t('passwordAuditPending'))}</p>` : ''}<div class="dialog-actions"><button class="secondary" id="copy-password">${esc(t('copyPassword'))}</button><button class="primary" data-close>${esc(t('close'))}</button></div>`);
+  dialog.querySelector('#show-password-receipt').addEventListener('change', event => { dialog.querySelector('[name="passwordReceipt"]').type = event.target.checked ? 'text' : 'password'; });
+  dialog.querySelector('#copy-password').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(password); notify(t('passwordCopied')); } catch { notify(t('passwordCopyFailed'), true); }
+  });
+}
+function addDriverDialog() {
+  openDialog(`<header class="dialog-heading"><span class="tag">SST</span><h2 id="dialog-title">${esc(t('addDriver'))}</h2></header><form id="driver-form">${field(t('name'), 'name', '', 'required minlength="2" maxlength="100" autocomplete="name"')}${field(t('employeeId'), 'employeeId', '', 'required pattern="[a-z0-9-]{3,30}" minlength="3" maxlength="30" autocapitalize="none" autocomplete="off"')}<p class="field-help">${esc(t('driverIdHelp'))}</p>${field(t('password'), 'password', '', 'type="password" required minlength="8" maxlength="128" autocomplete="new-password"')}<p class="field-help">${esc(t('passwordHelp'))}</p><div class="dialog-actions"><button type="button" class="secondary" data-close>${esc(t('cancel'))}</button><button type="submit" class="primary">${esc(t('addDriver'))}</button></div></form>`);
+  dialog.querySelector('#driver-form').addEventListener('submit', event => {
+    event.preventDefault(); const values = new FormData(event.target);
+    run(async () => { await createDriver(values.get('employeeId'), values.get('name'), values.get('password')); state.drivers = await getDrivers(); closeDialog(); }, 'driverCreated');
+  });
+}
+function editDriverDialog(driver) {
+  openDialog(`<header class="dialog-heading"><h2 id="dialog-title">${esc(t('editDriver'))}</h2><span class="muted">${esc(driver.employeeId)}</span></header><form id="edit-form">${field(t('name'), 'name', driver.name, 'required minlength="2" maxlength="100"')}<label class="switch-row"><span>${esc(t('enabled'))}</span><input name="active" type="checkbox" ${driver.active ? 'checked' : ''} ${driver.openShift ? 'disabled' : ''}></label><p class="field-help">${esc(t('fixedId'))}</p>${driver.openShift ? `<p class="inline-note">${esc(t('openShiftError'))}</p>` : ''}<div class="dialog-actions"><button type="button" class="secondary" data-close>${esc(t('cancel'))}</button><button type="submit" class="primary">${esc(t('save'))}</button></div></form>`);
+  dialog.querySelector('#edit-form').addEventListener('submit', event => {
+    event.preventDefault(); const values = new FormData(event.target);
+    const active = driver.openShift ? driver.active : values.has('active');
+    run(async () => { await updateDriver(driver.uid, { name: values.get('name'), active }); state.drivers = await getDrivers(); closeDialog(); }, 'saved');
+  });
+}
+function removeDriverDialog(driver) {
+  openDialog(`<header class="dialog-heading"><span class="danger-kicker">${esc(t('removeDriver'))}</span><h2 id="dialog-title">${esc(t('removeTitle'))}</h2></header><div class="remove-target"><strong>${esc(driver.name)}</strong><span>${esc(driver.employeeId)}</span></div><p class="muted">${esc(t('removeBody'))}</p><div class="dialog-actions"><button class="secondary" data-close>${esc(t('cancel'))}</button><button id="confirm-remove" class="danger">${esc(t('removeConfirm'))}</button></div>`);
+  dialog.querySelector('#confirm-remove').addEventListener('click', () => run(async () => { await updateDriver(driver.uid, { remove: true }); state.drivers = await getDrivers(); closeDialog(); }, 'driverRemoved'));
+}
+function renderReport() {
+  const { rows, realMinutes, demoMinutes } = state.report;
+  const groups = new Map();
+  rows.filter(r => !r.demo).forEach(row => { const group = groups.get(row.uid) ?? { name: row.name, employeeId: row.employeeId, minutes: 0 }; group.minutes += row.minutes; groups.set(row.uid, group); });
+  document.querySelector('#page').innerHTML = `<section class="page-heading"><div><p class="eyebrow">${esc(t('reports'))}</p><h1>${esc(t('reportTitle'))}</h1><p class="muted">${esc(t('reportHelp'))}</p></div></section><form id="date-form" class="date-toolbar"><label class="date-label"><span>${esc(t('viewDate'))}</span><input name="day" type="date" value="${esc(state.day)}" required></label><button class="primary" type="submit">${esc(t('viewDate'))}</button><button id="today" class="secondary" type="button">${esc(t('today'))}</button><button id="yesterday" class="secondary" type="button">${esc(t('yesterday'))}</button><button id="refresh-report" class="text-button" type="button">↻ ${esc(t('refresh'))}</button></form><section class="report-stats"><article class="work-total"><span>${esc(t('teamTotal'))}</span><strong>${duration(realMinutes)}</strong><p>${esc(t('reportNote'))}</p></article>${rows.some(r => r.demo) ? `<article class="demo-total"><span class="tag orange-tag">${esc(t('demo'))}</span><h3>${esc(t('demoTotal'))}</h3><strong>${duration(demoMinutes)}</strong><p>${esc(t('demoNote'))}</p></article>` : ''}</section>${groups.size ? `<section class="panel report-groups"><h2>${esc(t('perDriver'))}</h2>${[...groups.values()].map(g => `<div class="group-row"><div><strong>${esc(g.name)}</strong><small>${esc(g.employeeId)}</small></div><strong>${duration(g.minutes)}</strong></div>`).join('')}</section>` : ''}<section class="panel"><div class="section-header"><h2>${esc(t('records'))}</h2><span class="muted">${rows.length}</span></div><div class="table-scroll">${rows.length ? `<table><thead><tr><th>${esc(t('drivers'))}</th><th>${esc(t('checkIn'))}</th><th>${esc(t('checkOut'))}</th><th>${esc(t('workTime'))}</th></tr></thead><tbody>${rows.map(row => `<tr><td><strong>${esc(row.name)}</strong><small>${esc(row.employeeId)}</small>${row.demo ? `<span class="badge demo">${esc(t('demo'))}</span>` : ''}</td><td>${esc(formatDate(row.startedAt))}<small>${esc(siteName(row.entrySiteId))}</small></td><td>${esc(formatDate(row.endedAt))}${row.exitSiteId ? `<small>${esc(siteName(row.exitSiteId))}</small>` : ''}</td><td class="hours-cell">${duration(row.minutes)}</td></tr>`).join('')}</tbody></table>` : `<div class="empty-state">${esc(t('noShifts'))}</div>`}</div></section>`;
+  const showDay = day => run(async () => { const report = await getReport(day); state.day = day; state.report = report; });
+  document.querySelector('#date-form').addEventListener('submit', event => { event.preventDefault(); showDay(new FormData(event.target).get('day')); });
+  document.querySelector('#today').addEventListener('click', () => run(async () => { state.now = await serverNow(); const day = dayKey(state.now); state.report = await getReport(day); state.day = day; }));
+  document.querySelector('#yesterday').addEventListener('click', () => run(async () => { state.now = await serverNow(); const day = dayKey(dayBounds(dayKey(state.now))[0] - 86400000); state.report = await getReport(day); state.day = day; }));
+  document.querySelector('#refresh-report').addEventListener('click', () => showDay(state.day));
+}
+function renderSites() {
+  document.querySelector('#page').innerHTML = `<section class="page-heading"><div><p class="eyebrow">${esc(t('sites'))}</p><h1>${esc(t('sitesTitle'))}</h1><p class="muted">${esc(t('sitesHelp'))}</p></div><button id="refresh-sites" class="secondary">↻ ${esc(t('refresh'))}</button></section><div class="site-grid">${siteIds.map((id, index) => {
+    const site = state.sites.find(s => s.id === id); if (!site) return '';
+    return `<article class="panel site-card"><div class="site-top"><span class="site-number">0${index + 1}</span><span class="badge ${site.enabled ? 'active' : 'suspended'}">${esc(t(site.enabled ? 'active' : 'suspended'))}</span></div><h2>${esc(siteName(id))}</h2><a class="map-link" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(`${site.latitude},${site.longitude}`)}" target="_blank" rel="noopener noreferrer">${esc(t('openMap'))} ↗</a><form data-site="${id}">${field(t('latitude'), 'latitude', site.latitude, 'type="number" required step="any" min="-90" max="90"')}${field(t('longitude'), 'longitude', site.longitude, 'type="number" required step="any" min="-180" max="180"')}${field(t('radius'), 'radiusMeters', site.radiusMeters, 'type="number" required min="50" max="500" step="any"')}<label class="switch-row"><span>${esc(t('siteEnabled'))}</span><input name="enabled" type="checkbox" ${site.enabled ? 'checked' : ''}></label><button class="primary wide" type="submit">${esc(t('save'))}</button></form></article>`;
+  }).join('')}</div>`;
+  document.querySelector('#refresh-sites').addEventListener('click', () => run(async () => { state.sites = await getSites(); }));
+  document.querySelectorAll('[data-site]').forEach(form => form.addEventListener('submit', event => {
+    event.preventDefault(); const values = new FormData(event.target);
+    run(async () => { await saveSite(form.dataset.site, { latitude: Number(values.get('latitude')), longitude: Number(values.get('longitude')), radiusMeters: Number(values.get('radiusMeters')), enabled: values.has('enabled') }); state.sites = await getSites(); }, 'saved');
+  }));
+}
+onAuthStateChanged(auth, async user => {
+  const current = ++generation;
+  unsubscribeProfile?.(); unsubscribeProfile = null;
+  if (dialog.open) closeDialog();
+  state.profile = null; state.drivers = []; state.sites = []; state.report = { rows: [], realMinutes: 0, demoMinutes: 0 }; state.checking = Boolean(user);
+  render();
+  if (!user) return;
+  try {
+    const profile = await administrator(user);
+    const [drivers, sites, now] = await Promise.all([getDrivers(), getSites(), serverNow()]);
+    if (current !== generation) return;
+    Object.assign(state, { profile, drivers, sites, now, day: dayKey(now), page: 'drivers', checking: false, search: '', showRemoved: false });
+    render();
+    unsubscribeProfile = onSnapshot(doc(db, 'users', user.uid), snapshot => {
+      const p = snapshot.data();
+      if (p?.active !== true || p?.role !== 'admin') { signOut(auth); }
+    }, error => notify(errorMessage(error), true));
+  } catch (error) {
+    if (current !== generation) return;
+    const message = errorMessage(error);
+    await signOut(auth); state.checking = false; render(); notify(message, true);
+  }
+});
+window.addEventListener('offline', () => notify(t('offline'), true));
+window.addEventListener('online', () => { if (!state.busy && !dialog.open) render(); });
+render();

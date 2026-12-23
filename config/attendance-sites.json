@@ -1,0 +1,32 @@
+[
+  {
+    "id": "plantation",
+    "name": "La Plantation",
+    "latitude": 18.0885538,
+    "longitude": -63.0248842,
+    "radiusMeters": 150,
+    "enabled": true,
+    "sourceUrl": "https://maps.app.goo.gl/nvVx3PyghBegS6Mp6",
+    "resolvedPlace": "Hôtel La Plantation - Riviera Villages"
+  },
+  {
+    "id": "airport",
+    "name": "Princess Juliana Airport",
+    "latitude": 18.0441915,
+    "longitude": -63.113445,
+    "radiusMeters": 150,
+    "enabled": true,
+    "sourceUrl": "https://maps.app.goo.gl/YMUu8DVShgQbPx2t7",
+    "resolvedPlace": "Aeropuerto Internacional Princesa Juliana"
+  },
+  {
+    "id": "sst-office",
+    "name": "SST Office",
+    "latitude": 18.0419942,
+    "longitude": -63.1192419,
+    "radiusMeters": 150,
+    "enabled": true,
+    "sourceUrl": "https://maps.app.goo.gl/FL2ZbTz9p6CH92uY6",
+    "resolvedPlace": "18.041994,-63.119242"
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "name": "sst-admin-local",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4173 --strictPort",
+    "build": "vite build",
+    "start": "npm run build && vite preview --host 127.0.0.1 --port 4173 --strictPort --open",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "firebase": "13.5.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "vite": "8.4.5"
+  }
+}

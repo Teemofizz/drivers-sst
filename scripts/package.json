@@ -1,0 +1,7 @@
+{
+  "name": "sst-admin-tools",
+  "private": true,
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}

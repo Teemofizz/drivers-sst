@@ -1,0 +1,125 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signed() && profile().active == true; }
+    function admin() { return active() && request.auth.token.get('admin', false) == true && profile().role == 'admin'; }
+    function driver() { return active() && profile().role == 'driver'; }
+    function own(uid) { return active() && request.auth.uid == uid; }
+    function siteId(id) { return id in ['airport', 'plantation', 'sst-office']; }
+    function position(p, id) {
+      let s = get(/databases/$(database)/documents/sites/$(id)).data;
+      return siteId(id) && s.enabled == true
+        && p.keys().hasOnly(['latitude', 'longitude', 'accuracy', 'ageMs', 'mock'])
+        && p.latitude is number && p.longitude is number
+        && p.latitude >= -90 && p.latitude <= 90 && p.longitude >= -180 && p.longitude <= 180
+        && p.accuracy is number && p.accuracy > 0 && p.accuracy <= 50
+        && p.ageMs is number && p.ageMs >= 0 && p.ageMs <= 30000 && p.mock == false
+        && latlng.value(p.latitude, p.longitude).distance(latlng.value(s.latitude, s.longitude)) + p.accuracy <= s.radiusMeters;
+    }
+    function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)).data; }
+    function receipt(uid, id, action, shiftId, site) {
+      let r = getAfter(/databases/$(database)/documents/users/$(uid)/receipts/$(id)).data;
+      return r.at == request.time && r.action == action && r.shiftId == shiftId && r.site == site;
+    }
+    function cooldown() { return profile().get('lastPunchAt', null) == null || request.time >= profile().lastPunchAt + duration.value(30, 's'); }
+    function validEntry(id, s) {
+      return driver() && cooldown() && s.uid == request.auth.uid
+        && s.keys().hasOnly(['uid','employeeId','name','startedAt','endedAt','entrySite','entrySiteId','entryPosition','entryRequestId'])
+        && s.employeeId == profile().employeeId && s.name == profile().name
+        && s.startedAt == request.time && s.endedAt == null
+        && profile().openShift == null && userAfter(s.uid).openShift == id
+        && userAfter(s.uid).lastPunchAt == request.time && userAfter(s.uid).lastRequestId == s.entryRequestId
+        && s.entrySite == get(/databases/$(database)/documents/sites/$(s.entrySiteId)).data.name
+        && position(s.entryPosition, s.entrySiteId)
+        && receipt(s.uid, s.entryRequestId, 'IN', id, s.entrySite);
+    }
+    function validExit(id, old, s) {
+      return driver() && cooldown() && old.uid == request.auth.uid && old.endedAt == null
+        && s.diff(old).affectedKeys().hasOnly(['endedAt','exitSite','exitSiteId','exitPosition','exitRequestId'])
+        && s.endedAt == request.time && s.endedAt >= old.startedAt
+        && profile().openShift == id && userAfter(old.uid).openShift == null
+        && userAfter(old.uid).lastPunchAt == request.time && userAfter(old.uid).lastRequestId == s.exitRequestId
+        && s.exitSite == get(/databases/$(database)/documents/sites/$(s.exitSiteId)).data.name
+        && position(s.exitPosition, s.exitSiteId)
+        && receipt(old.uid, s.exitRequestId, 'OUT', id, s.exitSite);
+    }
+    function transition(uid, old, s) {
+      let id = old.openShift == null ? s.openShift : old.openShift;
+      let shift = getAfter(/databases/$(database)/documents/shifts/$(id)).data;
+      return driver() && uid == request.auth.uid && cooldown()
+        && s.diff(old).affectedKeys().hasOnly(['openShift','lastPunchAt','lastRequestId'])
+        && s.lastPunchAt == request.time && shift.uid == uid
+        && ((old.openShift == null && s.openShift is string && shift.startedAt == request.time && shift.endedAt == null && shift.entryRequestId == s.lastRequestId
+          && !exists(/databases/$(database)/documents/shifts/$(id)))
+        || (old.openShift is string && s.openShift == null && shift.endedAt == request.time && shift.exitRequestId == s.lastRequestId
+          && get(/databases/$(database)/documents/shifts/$(id)).data.endedAt == null));
+    }
+    function manageDriver(uid, old, s) {
+      return admin() && uid != request.auth.uid && old.role == 'driver'
+        && old.get('deletedAt', null) == null
+        && s.name is string && s.name.size() >= 2 && s.name.size() <= 100
+        && s.active is bool && s.updatedAt == request.time && s.updatedBy == request.auth.uid
+        && ((s.diff(old).affectedKeys().hasOnly(['name','active','updatedAt','updatedBy'])
+            && (s.active == true || old.openShift == null))
+          || (s.diff(old).affectedKeys().hasOnly(['active','deletedAt','deletedBy','updatedAt','updatedBy'])
+            && old.openShift == null && s.active == false
+            && s.deletedAt == request.time && s.deletedBy == request.auth.uid));
+    }
+    match /users/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || admin());
+      allow create: if admin() && request.resource.data.keys().hasOnly(['employeeId','name','role','active','openShift'])
+        && request.resource.data.role == 'driver' && request.resource.data.active == true && request.resource.data.openShift == null
+        && request.resource.data.employeeId.matches('[a-z0-9-]{3,30}') && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100
+        && getAfter(/databases/$(database)/documents/employeeIds/$(request.resource.data.employeeId)).data.uid == uid;
+      allow update: if manageDriver(uid, resource.data, request.resource.data)
+        || transition(uid, resource.data, request.resource.data);
+      match /receipts/{rid} {
+        allow read: if own(uid) || admin();
+        allow create: if driver() && uid == request.auth.uid && rid.matches('[a-zA-Z0-9-]{20,80}')
+          && request.resource.data.keys().hasOnly(['action','at','shiftId','site']) && request.resource.data.at == request.time
+          && userAfter(uid).lastRequestId == rid && userAfter(uid).lastPunchAt == request.time
+          && ((request.resource.data.action == 'IN' && userAfter(uid).openShift == request.resource.data.shiftId
+            && getAfter(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId)).data.entryRequestId == rid)
+          || (request.resource.data.action == 'OUT' && profile().openShift == request.resource.data.shiftId && userAfter(uid).openShift == null
+            && getAfter(/databases/$(database)/documents/shifts/$(request.resource.data.shiftId)).data.exitRequestId == rid));
+      }
+      match /clock/{id} {
+        allow read: if own(uid);
+        allow create, update: if own(uid) && id == 'now'
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      }
+      match /adminActions/{id} {
+        allow read: if admin();
+        allow create: if admin() && uid != request.auth.uid
+          && get(/databases/$(database)/documents/users/$(uid)).data.role == 'driver'
+          && get(/databases/$(database)/documents/users/$(uid)).data.get('deletedAt', null) == null
+          && request.resource.data.keys().hasOnly(['action','actorUid','targetUid','at'])
+          && request.resource.data.action == 'PASSWORD_RESET' && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.targetUid == uid && request.resource.data.at == request.time;
+      }
+    }
+    match /employeeIds/{id} {
+      allow read: if admin();
+      allow create: if admin() && id.matches('[a-z0-9-]{3,30}') && request.resource.data.keys().hasOnly(['uid'])
+        && getAfter(/databases/$(database)/documents/users/$(request.resource.data.uid)).data.employeeId == id;
+    }
+    match /shifts/{id} {
+      allow read: if active() && (resource.data.uid == request.auth.uid || admin());
+      allow create: if validEntry(id, request.resource.data);
+      allow update: if validExit(id, resource.data, request.resource.data);
+    }
+    match /sites/{id} {
+      allow read: if active();
+      allow create, update: if admin() && siteId(id)
+        && request.resource.data.keys().hasOnly(['name','latitude','longitude','radiusMeters','enabled'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100
+        && request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180
+        && request.resource.data.radiusMeters is number && request.resource.data.radiusMeters >= 50 && request.resource.data.radiusMeters <= 500
+        && request.resource.data.enabled is bool;
+    }
+  }
+}
