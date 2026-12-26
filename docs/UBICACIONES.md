@@ -1,10 +1,10 @@
 # Puntos permitidos configurados
 
-Los tres enlaces proporcionados por el usuario se resolvieron a sus pines de Google Maps. Se utilizaron las coordenadas del punto (`!3d`/`!4d`), no el centro de la vista del mapa (`@`), que puede ser distinto.
+El centro de Lucky Shopping Center se obtuvo del código Plus 2WHM+GV, Philipsburg, que aparece en la captura. Se conserva el identificador técnico del punto anterior por compatibilidad. Las marcaciones guardan el nombre del lugar que estaba vigente al registrarlas.
 
 | Punto | Latitud | Longitud | Radio | Estado |
 |---|---:|---:|---:|---|
-| [La Plantation](https://maps.app.goo.gl/nvVx3PyghBegS6Mp6) | 18.0885538 | -63.0248842 | 150 m | Habilitado |
+| [Lucky Shopping Center](https://www.google.com/maps/search/?api=1&query=77CR2WHM%2BGV) | 18.0288125 | -63.0653125 | 350 m | Habilitado |
 | [Princess Juliana Airport](https://maps.app.goo.gl/YMUu8DVShgQbPx2t7) | 18.0441915 | -63.1134450 | 150 m | Habilitado |
 | [SST Office](https://maps.app.goo.gl/FL2ZbTz9p6CH92uY6) | 18.0419942 | -63.1192419 | 150 m | Habilitado |
 

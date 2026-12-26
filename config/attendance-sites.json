@@ -1,13 +1,13 @@
 [
   {
     "id": "plantation",
-    "name": "La Plantation",
-    "latitude": 18.0885538,
-    "longitude": -63.0248842,
-    "radiusMeters": 150,
+    "name": "Lucky Shopping Center",
+    "latitude": 18.0288125,
+    "longitude": -63.0653125,
+    "radiusMeters": 350,
     "enabled": true,
-    "sourceUrl": "https://maps.app.goo.gl/nvVx3PyghBegS6Mp6",
-    "resolvedPlace": "Hôtel La Plantation - Riviera Villages"
+    "sourceUrl": "https://www.google.com/maps/search/?api=1&query=77CR2WHM%2BGV",
+    "resolvedPlace": "Lucky Shopping Center, 45 Welgelegen Rd"
   },
   {
     "id": "airport",

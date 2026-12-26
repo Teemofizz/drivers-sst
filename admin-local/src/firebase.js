@@ -104,6 +104,6 @@ export async function getSites() {
 export async function saveSite(id, values) {
   await administrator();
   if (!siteIds.includes(id) || !Number.isFinite(values.latitude) || !Number.isFinite(values.longitude) || Math.abs(values.latitude) > 90 || Math.abs(values.longitude) > 180 || !Number.isFinite(values.radiusMeters) || values.radiusMeters < 50 || values.radiusMeters > 500) throw new Error('invalid-site');
-  const names = { 'sst-office': 'SST Office', airport: 'Princess Juliana Airport', plantation: 'La Plantation' };
+  const names = { 'sst-office': 'SST Office', airport: 'Princess Juliana Airport', plantation: 'Lucky Shopping Center' };
   await setDoc(doc(db, 'sites', id), { ...values, name: names[id] });
 }

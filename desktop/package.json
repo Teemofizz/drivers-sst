@@ -1,6 +1,6 @@
 {
   "name": "sst-administration",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "description": "SST Administration for Windows and macOS",
   "main": "main.cjs",
   "author": "St Maarten Sightseeing Tours",

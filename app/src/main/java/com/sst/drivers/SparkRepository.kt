@@ -94,7 +94,7 @@ class SparkRepository {
     }
     private suspend fun saveSite(data: Map<String, Any?>) {
         requireAdmin()
-        val names = mapOf("airport" to "Princess Juliana Airport", "plantation" to "La Plantation", "sst-office" to "SST Office")
+        val names = mapOf("airport" to "Princess Juliana Airport", "plantation" to "Lucky Shopping Center", "sst-office" to "SST Office")
         val id = data["id"] as String
         val lat = (data["latitude"] as Number).toDouble(); val lon = (data["longitude"] as Number).toDouble(); val radius = (data["radiusMeters"] as Number).toDouble()
         requireUi(names.containsKey(id) && lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0 && radius in 50.0..500.0, R.string.error_coordinates)

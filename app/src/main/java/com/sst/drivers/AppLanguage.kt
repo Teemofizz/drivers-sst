@@ -31,7 +31,7 @@ internal fun localizedSiteName(context: Context, id: String?, fallback: String):
     }
     val resource = when (key) {
         "airport" -> R.string.site_airport
-        "plantation" -> R.string.site_plantation
+        "plantation" -> if (fallback == "Lucky Shopping Center") R.string.site_lucky else R.string.site_plantation
         "sst-office" -> R.string.site_office
         else -> null
     }
