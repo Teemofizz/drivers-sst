@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun Login(vm: SstViewModel) {
-    var id by rememberSaveable { mutableStateOf("") }
+    var id by rememberSaveable { mutableStateOf(vm.savedEmployeeId()) }
     var password by remember { mutableStateOf("") }
     PageColumn {
         Spacer(Modifier.height(12.dp))

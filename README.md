@@ -4,7 +4,7 @@ App Android en Kotlin/Jetpack Compose y aplicación administrativa de escritorio
 
 Código privado: [Teemofizz/drivers-sst](https://github.com/Teemofizz/drivers-sst). Flujo de ramas, verificaciones y entrega: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-La versión 1.4.1 elimina el segundo logo de bienvenida en Android e incorpora un calendario propio en escritorio, con navegación por mes, año y día. Las fechas sin asistencia se pueden seleccionar y muestran un informe vacío; no bloquean el calendario.
+La versión 1.4.1 elimina el segundo logo de bienvenida en Android e incorpora un calendario propio en escritorio, con navegación por mes, año y día. Las fechas sin asistencia se pueden seleccionar y muestran un informe vacío; no bloquean el calendario. La versión Android 1.4.2 conserva la sesión Firebase activa al volver a abrir la app y recuerda el identificador SST si la sesión se cierra; no guarda contraseñas en las preferencias.
 
 ## Aplicación de escritorio para la compañía
 
