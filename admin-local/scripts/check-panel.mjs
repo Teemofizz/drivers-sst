@@ -125,7 +125,7 @@ try {
   await page.screenshot({ path: path.join(output, 'admin-local-report.png'), fullPage: true });
   await page.getByRole('button', { name: 'Attendance locations', exact: true }).click();
   await expect(page.locator('form[data-site]')).toHaveCount(3);
-  for (const id of ['sst-office', 'airport', 'plantation']) await expect(page.locator(`[data-site="${id}"] input[name="radiusMeters"]`)).toHaveValue('150');
+  for (const id of ['sst-office', 'airport', 'plantation']) await expect(page.locator(`[data-site="${id}"] input[name="radiusMeters"]`)).toHaveValue(id === 'plantation' ? '350' : '150');
   await page.screenshot({ path: path.join(output, 'admin-local-sites.png'), fullPage: true });
   await page.getByLabel('Language / Idioma').selectOption('es');
   await expect(page.getByRole('heading', { name: 'Áreas de asistencia autorizadas', exact: true })).toBeVisible();

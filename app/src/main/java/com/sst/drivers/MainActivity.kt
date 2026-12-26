@@ -76,7 +76,7 @@ private data class LocationChoice(val id: String, @StringRes val label: Int, val
 private val Locations = listOf(
     LocationChoice("sst-office", R.string.site_office, Mark.Office, "https://maps.app.goo.gl/FL2ZbTz9p6CH92uY6"),
     LocationChoice("airport", R.string.site_airport, Mark.Plane, "https://maps.app.goo.gl/YMUu8DVShgQbPx2t7"),
-    LocationChoice("plantation", R.string.site_plantation, Mark.Hotel, "https://maps.app.goo.gl/nvVx3PyghBegS6Mp6")
+    LocationChoice("plantation", R.string.site_plantation, Mark.Pin, "https://www.google.com/maps/search/?api=1&query=77CR2WHM%2BGV")
 )
 
 class MainActivity : ComponentActivity() {

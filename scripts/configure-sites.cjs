@@ -12,7 +12,7 @@ async function main() {
   const sites = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../config/attendance-sites.json'), 'utf8'));
   if (sites.length !== 3 || new Set(sites.map(s=>s.id)).size !== 3) throw new Error('Exactly three distinct sites are required.');
   for (const site of sites) {
-    if (!['plantation','airport','sst-office'].includes(site.id) || !Number.isFinite(site.latitude) || !Number.isFinite(site.longitude) || Math.abs(site.latitude)>90 || Math.abs(site.longitude)>180 || site.radiusMeters!==150 || site.enabled!==true) throw new Error('Invalid location configuration.');
+    if (!['plantation','airport','sst-office'].includes(site.id) || !Number.isFinite(site.latitude) || !Number.isFinite(site.longitude) || Math.abs(site.latitude)>90 || Math.abs(site.longitude)>180 || !Number.isInteger(site.radiusMeters) || site.radiusMeters < 50 || site.radiusMeters > 500 || site.enabled!==true) throw new Error('Invalid location configuration.');
     const url = `https://firestore.googleapis.com/v1/projects/drivers-sst/databases/(default)/documents/sites/${site.id}`;
     const before = await fetch(url,{headers});
     let condition;
@@ -28,8 +28,8 @@ async function main() {
     const verified=await fetch(url,{headers});
     if(!verified.ok) throw new Error('Cannot verify saved site.');
     const f=(await verified.json()).fields;
-    if(f.enabled?.booleanValue!==true || Number(f.radiusMeters?.integerValue)!==150 || Number(f.latitude?.doubleValue)!==site.latitude || Number(f.longitude?.doubleValue)!==site.longitude) throw new Error('Saved location does not match.');
-    console.log(`${site.name}: ${site.latitude}, ${site.longitude}; 150 m; enabled and verified.`);
+    if(f.name?.stringValue!==site.name || f.enabled?.booleanValue!==true || Number(f.radiusMeters?.integerValue ?? f.radiusMeters?.doubleValue)!==site.radiusMeters || Number(f.latitude?.doubleValue)!==site.latitude || Number(f.longitude?.doubleValue)!==site.longitude) throw new Error('Saved location does not match.');
+    console.log(`${site.name}: ${site.latitude}, ${site.longitude}; ${site.radiusMeters} m; enabled and verified.`);
   }
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

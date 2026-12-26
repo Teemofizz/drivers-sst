@@ -23,7 +23,7 @@ Guía de uso y construcción: [desktop/README.md](desktop/README.md). Entrega, v
 - Reglas de seguridad e índice de historial desplegados.
 - Cuentas iniciales autorizadas: `admin-sst` (administrador) y `sst-prueba` (chofer).
 - Claves aleatorias en **`.local/cuentas-piloto.json`**, con permisos privados y excluido del repositorio. No se guardan contraseñas en Firestore.
-- Los tres puntos de Google Maps ya están configurados y habilitados: La Plantation, Princess Juliana Airport y oficina SST. Radio: **150 metros**. Ver [ubicaciones](docs/UBICACIONES.md).
+- Los tres puntos de Google Maps ya están configurados y habilitados: La Plantation (ubicada en Lucky Shopping Center, **350 m**), Princess Juliana Airport y oficina SST. Ver [ubicaciones](docs/UBICACIONES.md).
 - Nueva interfaz en inglés por defecto, con selector EN/ES que conserva el idioma elegido. Incluye textos, errores, historial y administración.
 - Historial en pantalla independiente, accesible desde el menú superior; no hay lista de registros ni botón de historial debajo del inicio.
 - Versión 1.2: captura combinada de alta precisión bajo demanda, hasta 45 segundos, con diagnóstico de distancia, precisión, radio y hora. Errores separados para ubicación imprecisa, antigua o simulada; accesos a ajustes si falta permiso o ubicación.
