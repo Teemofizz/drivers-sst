@@ -23,6 +23,8 @@ npm test --prefix cloudflare-api
 ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon
 ```
 
+Para verificar restauración de sesión Android, añadir `PersistentSessionTest` al objetivo instrumentado en un emulador dedicado. Esta prueba cierra la sesión de Firebase del emulador y no debe ejecutarse sobre el teléfono físico de uso del conductor.
+
 El flujo de GitHub verifica JavaScript y Android. No despliega servicios ni genera entregables conectados a producción. Sin `app/google-services.json`, Android compila con la pantalla de instrucciones de configuración; descargar ese archivo desde el proyecto Firebase autorizado para una instalación funcional.
 
 La prueba de calendario real (`node admin-local/scripts/check-calendar.mjs`) requiere Electron instalado, `node desktop/prepare.mjs` tras construir la interfaz y las cuentas piloto privadas en `.local/`. Consulta datos existentes; no crea asistencia ni modifica choferes. Las pruebas Android que cierran sesión se ejecutan en un emulador dedicado.

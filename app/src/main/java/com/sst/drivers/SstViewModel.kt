@@ -76,9 +76,16 @@ class SstViewModel(application: Application) : AndroidViewModel(application) {
         val clean = id.trim().lowercase(java.util.Locale.ROOT)
         requireUi(clean.matches(Regex("[a-z0-9-]{3,30}")), R.string.error_employee_id)
         auth.signInWithEmailAndPassword("$clean@drivers.sst.invalid", password).await()
-        try { readHome() } catch (e: Exception) { auth.signOut(); throw e }
+        try {
+            readHome()
+            prefs.edit().putString("lastEmployeeId", clean).apply()
+        } catch (e: Exception) { auth.signOut(); throw e }
     }
-    fun refresh() = task { readHome(); locationCheck = null }
+    fun savedEmployeeId(): String = prefs.getString("lastEmployeeId", "") ?: ""
+    fun refresh() = task {
+        try { readHome(); locationCheck = null }
+        catch (e: Exception) { auth.signOut(); home = null; throw e }
+    }
     fun logout() { auth.signOut(); home = null; history = emptyList(); next = null; report = emptyList(); total = 0; sites = emptyList(); drivers = emptyList(); locationCheck = null; message = null; locationSettingsNeeded = false; permissionSettingsNeeded = false }
     fun clearMessage() { message = null }
     fun loadHistory(more: Boolean = false) = task {
