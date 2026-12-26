@@ -16,8 +16,7 @@ const state = {
 let generation = 0, unsubscribeProfile;
 const t = key => messages[state.lang][key] ?? key;
 const siteName = (id, recordedName) => {
-  if (id === 'plantation') return t(recordedName === 'Lucky Shopping Center' ? 'lucky' : 'plantation');
-  const label = { 'sst-office': 'office', airport: 'airport' }[id];
+  const label = { 'sst-office': 'office', airport: 'airport', plantation: 'plantation' }[id];
   return label ? t(label) : (recordedName ?? '');
 };
 const logo = (className = '') => `<img class="company-logo ${className}" src="/sst-symbol.png" alt="${esc(t('companyLogo'))}">`;

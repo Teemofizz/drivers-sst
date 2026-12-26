@@ -25,13 +25,13 @@ internal fun failUi(reason: Int): Nothing = throw UiFailure(reason)
 internal fun localizedSiteName(context: Context, id: String?, fallback: String): String {
     val key = id ?: when (fallback) {
         "Princess Juliana Airport", "Aeropuerto de Saint Maarten", "Aeropuerto Princess Juliana" -> "airport"
-        "La Plantation", "The Plantation" -> "plantation"
+        "La Plantation", "The Plantation", "Lucky Shopping Center" -> "plantation"
         "SST Office", "Oficina SST" -> "sst-office"
         else -> ""
     }
     val resource = when (key) {
         "airport" -> R.string.site_airport
-        "plantation" -> if (fallback == "Lucky Shopping Center") R.string.site_lucky else R.string.site_plantation
+        "plantation" -> R.string.site_plantation
         "sst-office" -> R.string.site_office
         else -> null
     }
