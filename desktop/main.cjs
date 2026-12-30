@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, net, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, protocol, net, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -11,6 +11,22 @@ const single = app.requestSingleInstanceLock();
 if (!single) app.quit();
 let window;
 function trusted(url) { try { const parsed = new URL(url); return parsed.protocol === 'sst:' && parsed.host === 'admin'; } catch { return false; } }
+ipcMain.handle('sst:save-monthly-csv', async (event, filename, content) => {
+  if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || !trusted(event.senderFrame?.url)) {
+    throw new Error('Invalid report request');
+  }
+  if (typeof filename !== 'string' || !/^SST-[a-z0-9-]{1,30}-\d{4}-\d{2}\.csv$/i.test(filename)
+      || typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 10_000_000) {
+    throw new Error('Invalid report data');
+  }
+  const result = await dialog.showSaveDialog(window, {
+    defaultPath: path.join(app.getPath('downloads'), filename),
+    filters: [{ name: 'CSV', extensions: ['csv'] }]
+  });
+  if (result.canceled || !result.filePath) return false;
+  await fs.writeFile(result.filePath, content, 'utf8');
+  return true;
+});
 function openExternal(url) {
   try {
     const parsed = new URL(url);

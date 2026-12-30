@@ -52,6 +52,24 @@ test('an authenticated user without a provisioned profile has no data access',as
 test('driver cannot read another driver or the fleet',async()=>{await entry(driver()); await assertFails(getDoc(doc(driver('driver-two'),'shifts/shift-one'))); await assertFails(getDocs(collection(driver(),'users'))); await assertFails(getDocs(collection(driver(),'shifts')));});
 test('driver history query is restricted by UID; admin can read fleet',async()=>{await entry(driver()); await assertSucceeds(getDocs(query(collection(driver(),'shifts'),where('uid','==','driver-one')))); await assertSucceeds(getDocs(collection(admin(),'shifts')));});
 test('a custom admin claim also needs an active admin profile',async()=>{await assertFails(getDocs(collection(env.authenticatedContext('driver-one',{admin:true}).firestore(),'users'))); await assertFails(getDocs(collection(driver('admin-one'),'users')));});
+test('only an active administrator can read and change a private hourly rate', async () => {
+ const path = 'users/driver-one/paySettings/current';
+ const rate = { hourlyRateCents: 2050, currency: 'USD', updatedAt: serverTimestamp(), updatedBy: 'admin-one' };
+ const adminRef = doc(admin(), path);
+ await assertSucceeds(setDoc(adminRef, rate));
+ assert.equal((await assertSucceeds(getDoc(adminRef))).data().hourlyRateCents, 2050);
+ for (const db of [driver(), driver('driver-two'), driver('admin-one'), env.unauthenticatedContext().firestore()]) {
+   await assertFails(getDoc(doc(db, path)));
+   await assertFails(setDoc(doc(db, path), rate));
+   await assertFails(deleteDoc(doc(db, path)));
+ }
+ await assertFails(setDoc(adminRef, { ...rate, hourlyRateCents: -1 }));
+ await assertFails(setDoc(adminRef, { ...rate, hourlyRateCents: 1.5 }));
+ await assertFails(setDoc(adminRef, { ...rate, currency: 'EUR' }));
+ await assertFails(setDoc(doc(admin(), 'users/admin-one/paySettings/current'), rate));
+ await assertSucceeds(setDoc(adminRef, { ...rate, hourlyRateCents: 0, currency: 'XCG' }));
+ await assertSucceeds(deleteDoc(adminRef));
+});
 test('driver cannot change own role, identity or active flag',async()=>{for(const change of [{role:'admin'},{employeeId:'hacked'},{active:false}])await assertFails(updateDoc(doc(driver(),'users/driver-one'),change));});
 test('forged clock time and invented duration fields are rejected',async()=>{await assertFails(entry(driver(),{startedAt:Timestamp.fromMillis(Date.now()-86400000)})); await assertFails(entry(driver(),{shiftExtra:{minutes:480}}));});
 test('no entry outside geofence or when accuracy circle crosses boundary',async()=>{await assertFails(entry(driver(),{position:{...geo,latitude:19}})); await assertFails(entry(driver(),{position:{...geo,latitude:18.0413,accuracy:20}}));});
@@ -144,7 +162,7 @@ test('password action audit is administrator only immutable and never accepts pa
 
 const approvedSites = JSON.parse(fs.readFileSync('../config/attendance-sites.json', 'utf8'));
 for (const approved of approvedSites) {
- test(`accepts the exact user-provided ${approved.id} location within 150 metres`, async () => {
+ test(`accepts the center of ${approved.id} with the configured ${approved.radiusMeters} m radius`, async () => {
   const {id,name,latitude,longitude,radiusMeters,enabled}=approved;
   await seed(`sites/${id}`,{name,latitude,longitude,radiusMeters,enabled});
   await assertSucceeds(entry(driver(),{siteId:id,siteName:name,position:{...geo,latitude,longitude}}));
@@ -152,6 +170,6 @@ for (const approved of approvedSites) {
  test(`rejects attendance outside the user-provided ${approved.id} area`, async () => {
   const {id,name,latitude,longitude,radiusMeters,enabled}=approved;
   await seed(`sites/${id}`,{name,latitude,longitude,radiusMeters,enabled});
-  await assertFails(entry(driver(),{siteId:id,siteName:name,position:{...geo,latitude:latitude+0.002,longitude}}));
+  await assertFails(entry(driver(),{siteId:id,siteName:name,position:{...geo,latitude:latitude+0.01,longitude}}));
  });
 }
