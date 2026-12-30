@@ -1,9 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, setPersistence, browserSessionPersistence, inMemoryPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
-import { initializeFirestore, memoryLocalCache, doc, collection, query, where, getDocFromServer, getDocsFromServer, runTransaction, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache, doc, collection, query, where, and, or, getDocFromServer, getDocsFromServer, runTransaction, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import config from './firebase-config.json';
 import cloud from './cloud-config.json';
 import { dayBounds, reportFor, siteIds, validateDriverChange } from './domain.js';
+import { monthBounds, monthlyReport } from './monthly.js';
 
 if (config.projectId !== 'drivers-sst') throw new Error('Unexpected Firebase project.');
 const app = initializeApp(config, 'sst-local-admin');
@@ -26,6 +27,46 @@ export async function login(id, password) {
 export async function getDrivers() {
   const snapshot = await getDocsFromServer(query(collection(db, 'users'), where('role', '==', 'driver')));
   return snapshot.docs.map(d => ({ ...d.data(), uid: d.id })).sort((a, b) => a.name.localeCompare(b.name));
+}
+const payRef = uid => doc(db, 'users', uid, 'paySettings', 'current');
+const readRate = async uid => (await getDocFromServer(payRef(uid))).data() ?? null;
+
+export async function getDriverRate(uid) {
+  await administrator();
+  return readRate(uid);
+}
+
+export async function saveDriverRate(uid, rate) {
+  const admin = await administrator();
+  await runTransaction(db, async tx => {
+    const driver = (await tx.get(doc(db, 'users', uid))).data();
+    if (driver?.role !== 'driver' || driver.deletedAt) throw new Error('driver-unavailable');
+    const ref = payRef(uid);
+    if (rate === null) {
+      if ((await tx.get(ref)).exists()) tx.delete(ref);
+    } else {
+      tx.set(ref, { ...rate, updatedAt: serverTimestamp(), updatedBy: admin.uid });
+    }
+  });
+}
+
+export async function getMonthlyDriverReport(uid, month) {
+  const [start] = monthBounds(month);
+  await administrator();
+  const shifts = collection(db, 'shifts');
+  const driverFilter = where('uid', '==', uid);
+  const [driver, matching, rate] = await Promise.all([
+    getDocFromServer(doc(db, 'users', uid)),
+    getDocsFromServer(query(shifts, and(driverFilter, or(where('endedAt', '>', Timestamp.fromMillis(start)), where('endedAt', '==', null))))),
+    readRate(uid)
+  ]);
+  const profile = driver.data();
+  if (profile?.role !== 'driver') throw new Error('driver-unavailable');
+  const rows = matching.docs.map(item => item.data())
+    .map(shift => ({
+      demo: shift.demo, startedAt: shift.startedAt.toMillis(), endedAt: shift.endedAt?.toMillis() ?? null
+    }));
+  return { ...monthlyReport(rows, month, rate), uid, name: profile.name, employeeId: profile.employeeId };
 }
 export async function updateDriver(uid, changes) {
   await administrator();

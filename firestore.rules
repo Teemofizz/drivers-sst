@@ -76,6 +76,20 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/employeeIds/$(request.resource.data.employeeId)).data.uid == uid;
       allow update: if manageDriver(uid, resource.data, request.resource.data)
         || transition(uid, resource.data, request.resource.data);
+      match /paySettings/{id} {
+        function currentDriver() {
+          let target = get(/databases/$(database)/documents/users/$(uid)).data;
+          return target.role == 'driver' && target.get('deletedAt', null) == null;
+        }
+        allow get: if admin() && id == 'current';
+        allow create, update: if admin() && id == 'current' && currentDriver()
+          && request.resource.data.keys().hasOnly(['hourlyRateCents', 'currency', 'updatedAt', 'updatedBy'])
+          && request.resource.data.hourlyRateCents is int
+          && request.resource.data.hourlyRateCents >= 0 && request.resource.data.hourlyRateCents <= 100000000
+          && request.resource.data.currency in ['USD', 'XCG']
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+        allow delete: if admin() && id == 'current' && currentDriver();
+      }
       match /receipts/{rid} {
         allow read: if own(uid) || admin();
         allow create: if driver() && uid == request.auth.uid && rid.matches('[a-zA-Z0-9-]{20,80}')

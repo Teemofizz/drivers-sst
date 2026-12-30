@@ -1,17 +1,19 @@
 import './style.css';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db, administrator, login, getDrivers, createDriver, updateDriver, resetDriverPassword, getSites, saveSite, getReport, serverNow } from './firebase.js';
+import { auth, db, administrator, login, getDrivers, createDriver, updateDriver, resetDriverPassword, getSites, saveSite, getReport, serverNow, getDriverRate, saveDriverRate, getMonthlyDriverReport } from './firebase.js';
 import { messages } from './i18n.js';
 import { escapeHtml as esc, dayKey, dayBounds, duration, zone, siteIds } from './domain.js';
 import { calendarMonth, changeMonth, shiftDay } from './calendar.js';
+import { currencies, parseHourlyRate, csvText } from './monthly.js';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const state = {
   lang: localStorage.getItem('sst-admin-language') === 'es' ? 'es' : 'en', profile: null,
   checking: true, busy: false, page: 'drivers', drivers: [], sites: [], search: '', showRemoved: false,
-  day: '', now: Date.now(), report: { rows: [], realMinutes: 0, demoMinutes: 0 }, notice: null
+  day: '', now: Date.now(), report: { rows: [], realMinutes: 0, demoMinutes: 0 }, notice: null,
+  monthly: null
 };
 let generation = 0, unsubscribeProfile;
 const t = key => messages[state.lang][key] ?? key;
@@ -29,7 +31,8 @@ function errorMessage(error) {
   return t({ 'admin-only': 'restricted', 'permission-denied': 'denied', 'unavailable': 'connection', 'auth/network-request-failed': 'connection',
     'resource-exhausted': 'quota', 'auth/email-already-in-use': 'duplicate', 'duplicate-id': 'duplicate',
     'invalid-account': 'invalidAccount', 'open-shift': 'openShiftError', 'driver-unavailable': 'driverUnavailable',
-    'invalid-driver': 'invalidDriver', 'invalid-site': 'invalidSite', 'invalid-date': 'invalidDate', 'profile-unconfirmed': 'unconfirmed'
+    'invalid-driver': 'invalidDriver', 'invalid-site': 'invalidSite', 'invalid-date': 'invalidDate', 'profile-unconfirmed': 'unconfirmed',
+    'invalid-month': 'invalidMonth', 'invalid-rate': 'invalidRate'
     , 'cloud-not-configured': 'cloudNotConfigured', 'recent-login-required': 'recentLogin', 'invalid-session': 'recentLogin',
     'invalid-password': 'invalidNewPassword', 'driver-only': 'driverUnavailable', 'password-update-failed': 'passwordFailed',
     'service-unavailable': 'passwordFailed', 'identity-service-unavailable': 'passwordFailed'
@@ -91,18 +94,20 @@ function render() {
     if (state.notice) notify(state.notice.message, state.notice.error);
     return;
   }
-  root.innerHTML = `<div class="workspace"><aside class="sidebar"><div class="sidebar-brand">${logo()}<div><strong>SST</strong><span>${esc(t('administration'))}</span></div></div><p class="sidebar-label">${esc(t(window.sstDesktop?.enabled ? 'desktop' : 'local'))}</p><nav aria-label="${esc(t('administration'))}">${[['drivers','◉'],['reports','◷'],['sites','⌖']].map(([page, icon]) => `<button data-page="${page}" class="nav-item ${state.page === page ? 'selected' : ''}" ${state.page === page ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span>${esc(t(page))}<span class="nav-arrow" aria-hidden="true">›</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="profile-mark">${esc(state.profile.name.slice(0, 1))}</div><div><small>${esc(t('adminLabel'))}</small><strong>${esc(state.profile.name)}</strong><span>${esc(state.profile.employeeId)}</span></div><button id="sign-out" class="sign-out">${esc(t('signOut'))} ↗</button></div></aside><main class="main"><header class="topbar"><div><span class="eyebrow">${esc(t('company'))}</span><p>${esc(new Intl.DateTimeFormat(state.lang, { timeZone: zone, dateStyle: 'full' }).format(new Date(state.now)))}</p></div><div class="topbar-actions"><span class="connection ${navigator.onLine ? '' : 'offline'}"><i></i>${esc(t(navigator.onLine ? 'online' : 'offline'))}</span>${language()}</div></header><div class="content"><div id="notice" role="alert" hidden></div><div id="page"></div></div><footer class="workspace-footer">SST · ${esc(t('footer'))}</footer></main></div>`;
+  root.innerHTML = `<div class="workspace"><aside class="sidebar"><div class="sidebar-brand">${logo()}<div><strong>SST</strong><span>${esc(t('administration'))}</span></div></div><p class="sidebar-label">${esc(t(window.sstDesktop?.enabled ? 'desktop' : 'local'))}</p><nav aria-label="${esc(t('administration'))}">${[['drivers','◉'],['reports','◷'],['monthlyReports','▤'],['sites','⌖']].map(([page, icon]) => `<button data-page="${page}" class="nav-item ${state.page === page ? 'selected' : ''}" ${state.page === page ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span>${esc(t(page))}<span class="nav-arrow" aria-hidden="true">›</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="profile-mark">${esc(state.profile.name.slice(0, 1))}</div><div><small>${esc(t('adminLabel'))}</small><strong>${esc(state.profile.name)}</strong><span>${esc(state.profile.employeeId)}</span></div><button id="sign-out" class="sign-out">${esc(t('signOut'))} ↗</button></div></aside><main class="main"><header class="topbar"><div><span class="eyebrow">${esc(t('company'))}</span><p>${esc(new Intl.DateTimeFormat(state.lang, { timeZone: zone, dateStyle: 'full' }).format(new Date(state.now)))}</p></div><div class="topbar-actions"><span class="connection ${navigator.onLine ? '' : 'offline'}"><i></i>${esc(t(navigator.onLine ? 'online' : 'offline'))}</span>${language()}</div></header><div class="content"><div id="notice" role="alert" hidden></div><div id="page"></div></div><footer class="workspace-footer">SST · ${esc(t('footer'))}</footer></main></div>`;
   bindLanguage();
   document.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', () => run(async () => {
     const page = button.dataset.page;
     if (page === 'drivers') state.drivers = await getDrivers();
     if (page === 'sites') state.sites = await getSites();
+    if (page === 'monthlyReports') { state.drivers = await getDrivers(); state.monthly = null; }
     if (page === 'reports') state.report = await getReport(state.day);
     state.page = page;
   })));
   document.querySelector('#sign-out').addEventListener('click', () => run(() => signOut(auth)));
   if (state.page === 'drivers') renderDrivers();
   if (state.page === 'reports') renderReport();
+  if (state.page === 'monthlyReports') renderMonthlyReport();
   if (state.page === 'sites') renderSites();
   if (state.notice) notify(state.notice.message, state.notice.error);
 }
@@ -117,9 +122,10 @@ function renderDrivers() {
 }
 function renderDriverTable() {
   const rows = state.drivers.filter(d => (state.showRemoved || !d.deletedAt) && `${d.name} ${d.employeeId}`.toLowerCase().includes(state.search.toLowerCase().trim()));
-  document.querySelector('#driver-table').innerHTML = rows.length ? `<table><thead><tr><th>${esc(t('drivers'))}</th><th>${esc(t('status'))}</th><th>${esc(t('shift'))}</th><th class="align-right">${esc(t('actions'))}</th></tr></thead><tbody>${rows.map(driver => `<tr><td><div class="driver-cell"><div class="avatar">${esc(driver.name.slice(0, 1))}</div><div><strong>${esc(driver.name)}</strong><small>${esc(driver.employeeId)}</small></div></div></td><td><span class="badge ${driver.deletedAt ? 'removed' : driver.active ? 'active' : 'suspended'}">${esc(t(driver.deletedAt ? 'removed' : driver.active ? 'active' : 'suspended'))}</span></td><td><span class="shift-label ${driver.openShift ? 'working' : ''}">${esc(t(driver.openShift ? 'onDuty' : 'offDuty'))}</span></td><td class="align-right">${!driver.deletedAt ? `<div class="row-actions"><button class="text-button" data-edit="${esc(driver.uid)}">${esc(t('editDriver'))}</button><button class="text-button" data-password="${esc(driver.uid)}">${esc(t('changePassword'))}</button><button class="text-button danger-text" data-remove="${esc(driver.uid)}" ${driver.openShift ? `disabled title="${esc(t('openShiftError'))}"` : ''}>${esc(t('removeDriver'))}</button></div>` : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty-state">${esc(t('noDrivers'))}</div>`;
+  document.querySelector('#driver-table').innerHTML = rows.length ? `<table><thead><tr><th>${esc(t('drivers'))}</th><th>${esc(t('status'))}</th><th>${esc(t('shift'))}</th><th class="align-right">${esc(t('actions'))}</th></tr></thead><tbody>${rows.map(driver => `<tr><td><div class="driver-cell"><div class="avatar">${esc(driver.name.slice(0, 1))}</div><div><strong>${esc(driver.name)}</strong><small>${esc(driver.employeeId)}</small></div></div></td><td><span class="badge ${driver.deletedAt ? 'removed' : driver.active ? 'active' : 'suspended'}">${esc(t(driver.deletedAt ? 'removed' : driver.active ? 'active' : 'suspended'))}</span></td><td><span class="shift-label ${driver.openShift ? 'working' : ''}">${esc(t(driver.openShift ? 'onDuty' : 'offDuty'))}</span></td><td class="align-right">${!driver.deletedAt ? `<div class="row-actions"><button class="text-button" data-edit="${esc(driver.uid)}">${esc(t('editDriver'))}</button><button class="text-button" data-rate="${esc(driver.uid)}">${esc(t('hourlyRate'))}</button><button class="text-button" data-password="${esc(driver.uid)}">${esc(t('changePassword'))}</button><button class="text-button danger-text" data-remove="${esc(driver.uid)}" ${driver.openShift ? `disabled title="${esc(t('openShiftError'))}"` : ''}>${esc(t('removeDriver'))}</button></div>` : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty-state">${esc(t('noDrivers'))}</div>`;
   document.querySelectorAll('[data-edit]').forEach(button => button.addEventListener('click', () => editDriverDialog(state.drivers.find(d => d.uid === button.dataset.edit))));
   document.querySelectorAll('[data-remove]').forEach(button => button.addEventListener('click', () => removeDriverDialog(state.drivers.find(d => d.uid === button.dataset.remove))));
+  document.querySelectorAll('[data-rate]').forEach(button => button.addEventListener('click', () => openRateDialog(state.drivers.find(driver => driver.uid === button.dataset.rate))));
   document.querySelectorAll('[data-password]').forEach(button => button.addEventListener('click', () => passwordDialog(state.drivers.find(d => d.uid === button.dataset.password))));
 }
 function passwordDialog(driver) {
@@ -165,6 +171,135 @@ function removeDriverDialog(driver) {
   openDialog(`<header class="dialog-heading"><span class="danger-kicker">${esc(t('removeDriver'))}</span><h2 id="dialog-title">${esc(t('removeTitle'))}</h2></header><div class="remove-target"><strong>${esc(driver.name)}</strong><span>${esc(driver.employeeId)}</span></div><p class="muted">${esc(t('removeBody'))}</p><div class="dialog-actions"><button class="secondary" data-close>${esc(t('cancel'))}</button><button id="confirm-remove" class="danger">${esc(t('removeConfirm'))}</button></div>`);
   dialog.querySelector('#confirm-remove').addEventListener('click', () => run(async () => { await updateDriver(driver.uid, { remove: true }); state.drivers = await getDrivers(); closeDialog(); }, 'driverRemoved'));
 }
+
+async function openRateDialog(driver) {
+  const session = generation;
+  let rate;
+  await run(async () => { rate = await getDriverRate(driver.uid); });
+  if (rate === undefined || session !== generation) return;
+  const amount = rate ? (rate.hourlyRateCents / 100).toFixed(2) : '';
+  openDialog(`
+    <header class="dialog-heading"><h2 id="dialog-title">${esc(t('hourlyRate'))}</h2><p>${esc(driver.name)}</p></header>
+    <form id="pay-form">
+      ${field(t('optionalRate'), 'rate', amount, 'inputmode="decimal" maxlength="10"')}
+      <label class="field"><span>${esc(t('currency'))}</span><select name="currency" aria-label="${esc(t('currency'))}">
+        ${currencies.map(code => `<option ${code === (rate?.currency ?? 'USD') ? 'selected' : ''}>${code}</option>`).join('')}
+      </select></label>
+      <p class="field-help">${esc(t('rateHelp'))}</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-close>${esc(t('cancel'))}</button>
+        <button type="submit" class="primary">${esc(t('save'))}</button>
+      </div>
+    </form>`);
+  dialog.querySelector('#pay-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const values = new FormData(event.target);
+    run(async () => {
+      await saveDriverRate(driver.uid, parseHourlyRate(values.get('rate'), values.get('currency')));
+      state.monthly = null;
+      closeDialog();
+    }, 'saved');
+  });
+}
+
+function renderMonthlyReport() {
+  const report = state.monthly;
+  const period = report?.month ?? dayKey(state.now).slice(0, 7);
+  const [year, month] = period.split('-');
+  const monthFormat = new Intl.DateTimeFormat(state.lang, { month: 'long', timeZone: 'UTC' });
+  const options = Array.from({ length: 12 }, (_, index) => {
+    const value = String(index + 1).padStart(2, '0');
+    const label = monthFormat.format(new Date(Date.UTC(2024, index, 1)));
+    return `<option value="${value}" ${value === month ? 'selected' : ''}>${esc(label)}</option>`;
+  }).join('');
+  document.querySelector('#page').innerHTML = `
+    <section class="page-heading"><div><h1>${esc(t('monthlyReports'))}</h1><p class="muted">${esc(t('monthlyHelp'))}</p></div></section>
+    <form id="monthly-form" class="date-toolbar">
+      <label class="date-label"><span>${esc(t('driver'))}</span><select name="uid" aria-label="${esc(t('driver'))}" required>
+        <option value="">${esc(t('chooseDriver'))}</option>
+        ${state.drivers.map(driver => `<option value="${esc(driver.uid)}" ${driver.uid === report?.uid ? 'selected' : ''}>${esc(driver.name)} · ${esc(driver.employeeId)}${driver.deletedAt ? ` (${esc(t('removed'))})` : ''}</option>`).join('')}
+      </select></label>
+      <label class="date-label"><span>${esc(t('month'))}</span><select name="month" aria-label="${esc(t('month'))}">${options}</select></label>
+      <label class="date-label"><span>${esc(t('year'))}</span><input name="year" type="number" min="2000" max="9998" step="1" value="${year}" required></label>
+      <button type="submit" class="primary">${esc(t('viewReport'))}</button>
+    </form>
+    <div id="monthly-results"></div>`;
+  const form = document.querySelector('#monthly-form');
+  const results = document.querySelector('#monthly-results');
+  if (report) renderMonthlyResults(results, report);
+  form.addEventListener('input', () => {
+    state.monthly = null;
+    results.replaceChildren();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const session = generation;
+    run(async () => {
+      const selected = await getMonthlyDriverReport(values.get('uid'), `${values.get('year')}-${values.get('month')}`);
+      if (session === generation) state.monthly = selected;
+    });
+  });
+}
+
+function renderMonthlyResults(container, report) {
+  const { rate, payCents, minutes, openShifts, rows } = report;
+  const money = cents => new Intl.NumberFormat(state.lang, { style: 'currency', currency: rate.currency, currencyDisplay: 'code' }).format(cents / 100);
+  container.innerHTML = `
+    <section class="panel monthly-summary">
+      <div class="section-header"><div><h2>${esc(report.name)}</h2><p class="muted">${esc(report.employeeId)} · ${report.month}</p></div>
+        <button id="monthly-download" type="button" class="primary">${esc(t('downloadCsv'))}</button>
+      </div>
+      <dl class="monthly-totals">
+        <div><dt>${esc(t('workTime'))}</dt><dd>${duration(minutes)}</dd></div>
+        <div><dt>${esc(t('hourlyRate'))}</dt><dd>${esc(rate ? money(rate.hourlyRateCents) : t('noRate'))}</dd></div>
+        <div><dt>${esc(t('estimatedPay'))}</dt><dd>${esc(rate ? money(payCents) : '—')}</dd></div>
+      </dl>
+      <p class="muted">${esc(t('monthlyPayNote'))}</p>
+      ${openShifts ? `<p class="inline-note">${esc(t('excludedOpen'))} ${openShifts}</p>` : ''}
+    </section>
+    <section class="panel"><div class="section-header"><h2>${esc(t('records'))}</h2></div>
+      ${rows.length ? `<div class="table-scroll"><table><thead><tr>
+        ${['workDate', 'periodStart', 'periodEnd', 'workTime'].map(key => `<th scope="col">${esc(t(key))}</th>`).join('')}
+      </tr></thead><tbody>${rows.map(row => `<tr><td>${row.day}</td><td>${esc(formatDate(row.checkIn))}</td><td>${esc(formatDate(row.checkOut))}</td><td>${duration(row.minutes)}</td></tr>`).join('')}</tbody></table></div>`
+        : `<div class="empty-state">${esc(t('noMonthlyShifts'))}</div>`}
+    </section>`;
+  container.querySelector('#monthly-download').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try { if (await downloadMonthlyReport(report)) notify(t('reportSaved')); }
+    catch { notify(t('reportSaveFailed'), true); }
+    finally { button.disabled = false; }
+  });
+}
+
+async function downloadMonthlyReport(report) {
+  const { rate, payCents, minutes, openShifts, rows } = report;
+  const summary = [
+    [t('driver'), report.name], [t('employeeId'), report.employeeId], [t('month'), report.month],
+    [t('totalMinutes'), minutes], [t('totalHours'), (minutes / 60).toFixed(2)],
+    [t('currency'), rate?.currency], [t('hourlyRate'), rate ? (rate.hourlyRateCents / 100).toFixed(2) : ''],
+    [t('estimatedPay'), payCents === null ? '' : (payCents / 100).toFixed(2)],
+    [t('excludedOpen'), openShifts], [t('notes'), t('monthlyPayNote')]
+  ].map(row => [...row, '', '']);
+  const content = csvText([
+    ...summary, ['', '', '', ''],
+    [t('workDate'), t('periodStart'), t('periodEnd'), t('totalMinutes')],
+    ...rows.map(row => [row.day, formatDate(row.checkIn), formatDate(row.checkOut), row.minutes])
+  ]);
+  const filename = `SST-${report.employeeId.replace(/[^a-z0-9-]/gi, '-')}-${report.month}.csv`;
+  if (window.sstDesktop?.saveMonthlyCsv) return window.sstDesktop.saveMonthlyCsv(filename, content);
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return false;
+}
+
 function renderReport() {
   const { rows, realMinutes, demoMinutes } = state.report;
   const groups = new Map();
@@ -221,7 +356,7 @@ onAuthStateChanged(auth, async user => {
   const current = ++generation;
   unsubscribeProfile?.(); unsubscribeProfile = null;
   if (dialog.open) closeDialog();
-  state.profile = null; state.drivers = []; state.sites = []; state.report = { rows: [], realMinutes: 0, demoMinutes: 0 }; state.checking = Boolean(user);
+  state.monthly = null; state.profile = null; state.drivers = []; state.sites = []; state.report = { rows: [], realMinutes: 0, demoMinutes: 0 }; state.checking = Boolean(user);
   render();
   if (!user) return;
   try {
