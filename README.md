@@ -40,7 +40,7 @@ Para continuar en otro equipo: [resumen técnico y migración](docs/MIGRACION_Y_
 1. Abre esta carpeta en Android Studio y espera la sincronización.
 2. Selecciona `app` y el dispositivo `SST_Drivers_API_36`; pulsa **Run ▶**.
 3. Entra con `admin-sst` y su clave del archivo privado. Puedes consultar informes, crear choferes y configurar los puntos.
-4. Los puntos proporcionados ya están habilitados. Desde **Attendance locations / Puntos de asistencia** puedes revisarlos y ajustar su área de registro si fuera necesario. El radio configurado es 150 m.
+4. Las ubicaciones se mantienen en `config/attendance-sites.json` y se aplican con la herramienta interna `scripts/configure-sites.cjs`.
 5. Cambia de idioma con el selector **EN / ES** de la cabecera. Usa el menú de la esquina superior izquierda para abrir **Work history / Historial de trabajo** en su propia pantalla.
 6. Entra con `sst-prueba` para ver el flujo de chofer. Para marcar asistencia, usa un teléfono físico con internet y GPS preciso dentro de un punto habilitado. Android identifica como simuladas ciertas ubicaciones del emulador y esas marcaciones se rechazan.
 

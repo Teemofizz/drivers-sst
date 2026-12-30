@@ -1,5 +1,5 @@
 export const zone = 'America/Lower_Princes';
-export const siteIds = ['sst-office', 'airport', 'plantation'];
+export const isVisibleDriver = profile => profile?.role === 'driver' && profile.deletedAt == null;
 export function dayKey(ms) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
   return `${String(p.year).padStart(4,'0')}-${p.month}-${p.day}`;
@@ -14,9 +14,9 @@ export function shiftMinutes(shift, day, now) {
   const [start, end] = dayBounds(day);
   return Math.floor(Math.max(0, Math.min(shift.endedAt ?? now, end, now) - Math.max(shift.startedAt, start)) / 60000);
 }
-export function reportFor(shifts, day, now) {
+export function reportFor(shifts, day, now, visibleDriverIds) {
   const [start, end] = dayBounds(day);
-  const rows = shifts.filter(s => s.startedAt < end && (s.endedAt ?? now) > start)
+  const rows = shifts.filter(s => (!visibleDriverIds || visibleDriverIds.has(s.uid)) && s.startedAt < end && (s.endedAt ?? now) > start)
     .map(s => ({ ...s, minutes: shiftMinutes(s, day, now) })).sort((a, b) => b.startedAt - a.startedAt);
   return {
     rows,

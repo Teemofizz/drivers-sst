@@ -86,7 +86,14 @@ test('an exit cannot rewrite entry time or identity',async()=>{await openShift()
 test('receipts cannot be edited and shifts cannot be deleted',async()=>{await entry(driver()); await assertFails(updateDoc(doc(driver(),`users/driver-one/receipts/${rid}`),{site:'Fake'})); await assertFails(deleteDoc(doc(driver(),'shifts/shift-one')));});
 test('closed shifts cannot be closed again or rewritten',async()=>{await openShift(); await exit(driver()); await assertFails(exit(driver()));});
 test('deactivated drivers cannot mark or access history',async()=>{await assertSucceeds(updateDoc(doc(admin(),'users/driver-one'),{active:false,updatedAt:serverTimestamp(),updatedBy:'admin-one'})); await assertFails(entry(driver())); await assertFails(getDocs(query(collection(driver(),'shifts'),where('uid','==','driver-one'))));});
-test('only admin configures the three sites with bounded coordinates and radii',async()=>{await assertFails(setDoc(doc(driver(),'sites/airport'),site)); await assertSucceeds(setDoc(doc(admin(),'sites/plantation'),{...site,name:'The Plantation'})); await assertFails(setDoc(doc(admin(),'sites/other'),site)); await assertFails(setDoc(doc(admin(),'sites/airport'),{...site,radiusMeters:999}));});
+test('active users can read approved locations but no app user can change them', async () => {
+ for (const db of [driver(), admin()]) {
+  await assertSucceeds(getDoc(doc(db, 'sites/airport')));
+  await assertFails(setDoc(doc(db, 'sites/plantation'), site));
+  await assertFails(updateDoc(doc(db, 'sites/airport'), { radiusMeters: 250 }));
+  await assertFails(deleteDoc(doc(db, 'sites/airport')));
+ }
+});
 test('admin creates a driver with an atomic unique employee ID reservation',async()=>{
  const db=admin(); const b=writeBatch(db);
  b.set(doc(db,'employeeIds/sst-003'),{uid:'new-driver'}); b.set(doc(db,'users/new-driver'),{...profile,employeeId:'sst-003'});

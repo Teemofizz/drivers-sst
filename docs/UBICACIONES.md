@@ -8,7 +8,7 @@ El centro de Lucky Shopping Center se obtuvo del código Plus 2WHM+GV, Philipsbu
 | [Princess Juliana Airport](https://maps.app.goo.gl/YMUu8DVShgQbPx2t7) | 18.0441915 | -63.1134450 | 150 m | Habilitado |
 | [SST Office](https://maps.app.goo.gl/FL2ZbTz9p6CH92uY6) | 18.0419942 | -63.1192419 | 150 m | Habilitado |
 
-Configuración reproducible: `config/attendance-sites.json`. Script de carga y verificación: `scripts/configure-sites.cjs`, usando la sesión de Firebase CLI ya autorizada. Los valores guardados se volvieron a leer desde Firebase y se comprobaron con ambas cuentas de piloto.
+La configuración se mantiene en `config/attendance-sites.json` y se aplica con `scripts/configure-sites.cjs` usando la sesión autorizada de Firebase CLI. Las cuentas de la aplicación solo pueden consultar estos puntos. Las escrituras requieren las credenciales de infraestructura autorizadas.
 
 Entrada y salida requieren estar dentro de cualquiera de estas áreas, con GPS reciente, sin ubicación simulada y precisión de 50 m o mejor. El círculo de incertidumbre del GPS debe caber dentro del radio. La hora de ambas marcaciones la asigna Firestore en el servidor.
 

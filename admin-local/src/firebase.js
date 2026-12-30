@@ -3,7 +3,7 @@ import { getAuth, setPersistence, browserSessionPersistence, inMemoryPersistence
 import { initializeFirestore, memoryLocalCache, doc, collection, query, where, and, or, getDocFromServer, getDocsFromServer, runTransaction, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import config from './firebase-config.json';
 import cloud from './cloud-config.json';
-import { dayBounds, reportFor, siteIds, validateDriverChange } from './domain.js';
+import { dayBounds, isVisibleDriver, reportFor, validateDriverChange } from './domain.js';
 import { monthBounds, monthlyReport } from './monthly.js';
 
 if (config.projectId !== 'drivers-sst') throw new Error('Unexpected Firebase project.');
@@ -26,13 +26,20 @@ export async function login(id, password) {
 }
 export async function getDrivers() {
   const snapshot = await getDocsFromServer(query(collection(db, 'users'), where('role', '==', 'driver')));
-  return snapshot.docs.map(d => ({ ...d.data(), uid: d.id })).sort((a, b) => a.name.localeCompare(b.name));
+  return snapshot.docs.map(d => ({ ...d.data(), uid: d.id })).filter(isVisibleDriver).sort((a, b) => a.name.localeCompare(b.name));
 }
 const payRef = uid => doc(db, 'users', uid, 'paySettings', 'current');
 const readRate = async uid => (await getDocFromServer(payRef(uid))).data() ?? null;
 
+export async function visibleDriver(uid) {
+  const profile = (await getDocFromServer(doc(db, 'users', uid))).data();
+  if (!isVisibleDriver(profile)) throw new Error('driver-unavailable');
+  return profile;
+}
+
 export async function getDriverRate(uid) {
   await administrator();
+  await visibleDriver(uid);
   return readRate(uid);
 }
 
@@ -55,13 +62,11 @@ export async function getMonthlyDriverReport(uid, month) {
   await administrator();
   const shifts = collection(db, 'shifts');
   const driverFilter = where('uid', '==', uid);
-  const [driver, matching, rate] = await Promise.all([
-    getDocFromServer(doc(db, 'users', uid)),
+  const [profile, matching, rate] = await Promise.all([
+    visibleDriver(uid),
     getDocsFromServer(query(shifts, and(driverFilter, or(where('endedAt', '>', Timestamp.fromMillis(start)), where('endedAt', '==', null))))),
     readRate(uid)
   ]);
-  const profile = driver.data();
-  if (profile?.role !== 'driver') throw new Error('driver-unavailable');
   const rows = matching.docs.map(item => item.data())
     .map(shift => ({
       demo: shift.demo, startedAt: shift.startedAt.toMillis(), endedAt: shift.endedAt?.toMillis() ?? null
@@ -130,21 +135,12 @@ export async function serverNow() {
 }
 export async function getReport(day) {
   const [start] = dayBounds(day);
-  const [closed, open, now] = await Promise.all([
+  const [closed, open, now, drivers] = await Promise.all([
     getDocsFromServer(query(collection(db, 'shifts'), where('endedAt', '>', Timestamp.fromMillis(start)))),
-    getDocsFromServer(query(collection(db, 'shifts'), where('endedAt', '==', null))), serverNow()
+    getDocsFromServer(query(collection(db, 'shifts'), where('endedAt', '==', null))), serverNow(), getDrivers()
   ]);
+  const visibleIds = new Set(drivers.map(driver => driver.uid));
   const docs = [...new Map([...closed.docs, ...open.docs].map(d => [d.id, d])).values()];
   const rows = docs.map(d => ({ ...d.data(), id: d.id, startedAt: d.data().startedAt.toMillis(), endedAt: d.data().endedAt?.toMillis() ?? null }));
-  return reportFor(rows, day, now);
-}
-export async function getSites() {
-  const snapshot = await getDocsFromServer(collection(db, 'sites'));
-  return snapshot.docs.filter(d => siteIds.includes(d.id)).map(d => ({ ...d.data(), id: d.id }));
-}
-export async function saveSite(id, values) {
-  await administrator();
-  if (!siteIds.includes(id) || !Number.isFinite(values.latitude) || !Number.isFinite(values.longitude) || Math.abs(values.latitude) > 90 || Math.abs(values.longitude) > 180 || !Number.isFinite(values.radiusMeters) || values.radiusMeters < 50 || values.radiusMeters > 500) throw new Error('invalid-site');
-  const names = { 'sst-office': 'SST Office', airport: 'Princess Juliana Airport', plantation: 'Lucky Shopping Center' };
-  await setDoc(doc(db, 'sites', id), { ...values, name: names[id] });
+  return reportFor(rows, day, now, visibleIds);
 }

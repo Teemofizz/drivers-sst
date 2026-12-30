@@ -100,14 +100,6 @@ class SstViewModel(application: Application) : AndroidViewModel(application) {
         report = response["rows"] as List<Map<String, Any?>>
         total = (response["totalMinutes"] as Number).toLong()
     }
-    fun loadSites() = task { sites = call("getSites")["rows"] as List<Map<String, Any?>> }
-    fun saveSite(id: String, lat: String, lon: String, radius: String, enabled: Boolean) = task {
-        val data = mapOf("id" to id, "latitude" to (lat.replace(',', '.').toDoubleOrNull() ?: failUi(R.string.error_latitude)), "longitude" to (lon.replace(',', '.').toDoubleOrNull() ?: failUi(R.string.error_longitude)), "radiusMeters" to (radius.replace(',', '.').toDoubleOrNull() ?: failUi(R.string.error_radius)), "enabled" to enabled)
-        call("saveSite", data)
-        sites = call("getSites")["rows"] as List<Map<String, Any?>>
-        locationCheck = null
-        message = text(R.string.message_location_saved)
-    }
     fun createDriver(id: String, name: String, password: String, done: () -> Unit) = task {
         call("createDriver", mapOf("employeeId" to id.trim().lowercase(java.util.Locale.ROOT), "name" to name.trim(), "password" to password))
         done(); message = text(R.string.message_account_created)
