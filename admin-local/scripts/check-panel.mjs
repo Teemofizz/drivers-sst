@@ -110,9 +110,9 @@ try {
   await checkDriverData(false);
   const removed = (await getDocFromServer(doc(adminDb, 'users', fixtureUid))).data();
   assert.equal(removed.active, false); assert.ok(removed.deletedAt); assert.equal(removed.deletedBy, adminAuth.currentUser.uid);
-  await page.getByLabel('Show removed drivers', { exact: true }).check();
-  await expect(row()).toContainText('Removed');
-  await expect(row().getByRole('button', { name: 'Edit driver' })).toHaveCount(0);
+  await expect(page.getByLabel('Show removed drivers', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Monthly reports', exact: true }).click();
+  await expect(page.getByLabel('Driver', { exact: true }).locator(`option[value="${fixtureUid}"]`)).toHaveCount(0);
   console.log('Alta, edición, suspensión, reactivación y eliminación verificadas desde la interfaz. Bloqueo de datos comprobado en Firebase.');
   await page.getByRole('button', { name: 'Hours & shifts', exact: true }).click();
   await expect(page.getByLabel('View date', { exact: true })).toBeVisible();
@@ -123,12 +123,9 @@ try {
   await expect(page.getByText('8 h 0 min', { exact: true }).first()).toBeVisible();
   await expect(page.locator('.work-total strong')).toHaveText('0 h 0 min');
   await page.screenshot({ path: path.join(output, 'admin-local-report.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Attendance locations', exact: true }).click();
-  await expect(page.locator('form[data-site]')).toHaveCount(3);
-  for (const id of ['sst-office', 'airport', 'plantation']) await expect(page.locator(`[data-site="${id}"] input[name="radiusMeters"]`)).toHaveValue(id === 'plantation' ? '350' : '150');
-  await page.screenshot({ path: path.join(output, 'admin-local-sites.png'), fullPage: true });
+  await expect(page.getByRole('button', { name: 'Attendance locations', exact: true })).toHaveCount(0);
   await page.getByLabel('Language / Idioma').selectOption('es');
-  await expect(page.getByRole('heading', { name: 'Áreas de asistencia autorizadas', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Horas y jornadas', exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Tus choferes', exact: true })).toBeVisible();
   if (!desktop) {

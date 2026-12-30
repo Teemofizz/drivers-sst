@@ -28,10 +28,11 @@ try {
   await page.screenshot({ path: path.join(project, 'docs/screenshots/desktop-packaged-mac.png') });
   await page.getByRole('button', { name: 'Hours & shifts', exact: true }).click();
   await expect(page.getByLabel('View date', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Attendance locations', exact: true }).click();
-  await expect(page.locator('form[data-site]')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Attendance locations', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Monthly reports', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Monthly reports', exact: true })).toBeVisible();
   assert.deepEqual(localRequests, []); assert.deepEqual(errors, []);
-  console.log('Aplicación Mac empaquetada: inicio de sesión, choferes, informes y tres puntos correctos.');
+  console.log('Aplicación Mac empaquetada: inicio de sesión, choferes e informes diarios y mensuales verificados.');
   console.log('Interfaz cargada desde sst://admin con el servidor del puerto 4173 detenido. Sin peticiones a localhost.');
 } catch (error) {
   console.error(String(error.stack || error).replaceAll(account.password, '[REDACTED]')); process.exitCode = 1;

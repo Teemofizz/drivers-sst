@@ -44,8 +44,6 @@ class SparkRepository {
         }
         "getHistory" -> history(data)
         "getReport" -> report(data)
-        "getSites" -> { profile(); mapOf("rows" to db.collection("sites").get(Source.SERVER).await().documents.map { it.data!! + ("id" to it.id) }) }
-        "saveSite" -> { saveSite(data); mapOf("ok" to true) }
         "createDriver" -> { createDriver(data); mapOf("ok" to true) }
         "getDrivers" -> { mapOf("rows" to drivers()) }
         "updateDriver" -> { manageDriver(data, false); mapOf("ok" to true) }
@@ -87,18 +85,12 @@ class SparkRepository {
         // A small fleet: read closed shifts overlapping the date plus open shifts only.
         val closed = db.collection("shifts").whereGreaterThan("endedAt", Timestamp(java.util.Date(start))).get(Source.SERVER).await()
         val open = db.collection("shifts").whereEqualTo("endedAt", null).get(Source.SERVER).await()
-        val rows = (closed.documents + open.documents).distinctBy { it.id }.map { row(it) }.filter { (it["startedAt"] as Long) < end && ((it["endedAt"] as? Long) ?: now) > start }.map { r ->
+        val visibleDriverIds = drivers().map { it["uid"] }.toSet()
+        val rows = (closed.documents + open.documents).distinctBy { it.id }
+            .filter { it.getString("uid") in visibleDriverIds }.map { row(it) }.filter { (it["startedAt"] as Long) < end && ((it["endedAt"] as? Long) ?: now) > start }.map { r ->
             r + ("minutes" to WorkTime.overlapMinutes(r["startedAt"] as Long, r["endedAt"] as? Long, start, end, now))
         }.sortedByDescending { it["startedAt"] as Long }
         return mapOf("rows" to rows, "totalMinutes" to WorkTime.realTotal(rows))
-    }
-    private suspend fun saveSite(data: Map<String, Any?>) {
-        requireAdmin()
-        val names = mapOf("airport" to "Princess Juliana Airport", "plantation" to "Lucky Shopping Center", "sst-office" to "SST Office")
-        val id = data["id"] as String
-        val lat = (data["latitude"] as Number).toDouble(); val lon = (data["longitude"] as Number).toDouble(); val radius = (data["radiusMeters"] as Number).toDouble()
-        requireUi(names.containsKey(id) && lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0 && radius in 50.0..500.0, R.string.error_coordinates)
-        db.collection("sites").document(id).set(mapOf("name" to names[id], "latitude" to lat, "longitude" to lon, "radiusMeters" to radius, "enabled" to data["enabled"])).await()
     }
     private suspend fun createDriver(data: Map<String, Any?>) {
         requireAdmin()

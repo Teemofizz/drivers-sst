@@ -70,7 +70,7 @@ private val Canvas = Color(0xFFF3F6F7)
 private val Muted = Color(0xFF62747D)
 private val Line = Color(0xFFE0E7EA)
 private val Island = ZoneId.of("America/Lower_Princes")
-private enum class Screen { Home, History, Report, Drivers, DriverList, Sites }
+private enum class Screen { Home, History, Report, Drivers, DriverList }
 private data class PasswordReceipt(val password: String, val auditConfirmed: Boolean)
 private data class LocationChoice(val id: String, @StringRes val label: Int, val mark: Mark, val url: String)
 private val Locations = listOf(
@@ -121,7 +121,6 @@ class MainActivity : ComponentActivity() {
         Screen.Report -> R.string.report_title
         Screen.Drivers -> R.string.create_driver
         Screen.DriverList -> R.string.manage_drivers
-        Screen.Sites -> R.string.manage_locations
     }
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -182,7 +181,6 @@ class MainActivity : ComponentActivity() {
                         screen == Screen.Report && admin -> ReportScreen(vm)
                         screen == Screen.Drivers && admin -> DriverForm(vm)
                         screen == Screen.DriverList && admin -> DriverDirectory(vm)
-                        screen == Screen.Sites && admin -> SiteForm(vm)
                         admin -> AdminHome(vm) { navigate(it) }
                         else -> DriverHome(vm)
                     }
@@ -401,7 +399,6 @@ class MainActivity : ComponentActivity() {
         AdminTile(R.string.report_title, R.string.report_subtitle, Mark.Clock, vm.busy) { navigate(Screen.Report) }
         AdminTile(R.string.manage_drivers, R.string.manage_drivers_body, Mark.User, vm.busy) { navigate(Screen.DriverList) }
         AdminTile(R.string.create_driver, R.string.create_driver_body, Mark.User, vm.busy) { navigate(Screen.Drivers) }
-        AdminTile(R.string.manage_locations, R.string.manage_locations_body, Mark.Pin, vm.busy) { navigate(Screen.Sites); vm.loadSites() }
     }
 }
 
@@ -563,30 +560,6 @@ class MainActivity : ComponentActivity() {
             ActionButton(stringResource(R.string.create_account), vm.busy || id.isBlank() || name.isBlank() || password.length < 8, Mark.User) { vm.createDriver(id, name, password) { id = ""; name = ""; password = "" } }
         }
         Text(stringResource(R.string.account_delivery), color = Muted, fontSize = 14.sp, lineHeight = 22.sp)
-    }
-}
-
-@Composable private fun SiteForm(vm: SstViewModel) {
-    var id by rememberSaveable { mutableStateOf("sst-office") }
-    var lat by rememberSaveable { mutableStateOf("") }; var lon by rememberSaveable { mutableStateOf("") }; var radius by rememberSaveable { mutableStateOf("150") }; var enabled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(id, vm.sites) {
-        val site = vm.sites.find { it["id"] == id }
-        lat = site?.get("latitude")?.toString() ?: ""; lon = site?.get("longitude")?.toString() ?: ""
-        radius = site?.get("radiusMeters")?.toString() ?: "150"; enabled = site?.get("enabled") == true
-    }
-    PageColumn {
-        Text(stringResource(R.string.manage_locations), fontSize = 29.sp, fontWeight = FontWeight.Bold)
-        Locations.forEach { choice ->
-            Surface(onClick = { id = choice.id }, enabled = !vm.busy, shape = RoundedCornerShape(17.dp), color = if (id == choice.id) Mint else Color.White, border = BorderStroke(1.dp, if (id == choice.id) Teal else Line)) {
-                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Glyph(choice.mark, Teal, 22.dp); Text(stringResource(choice.label), Modifier.weight(1f), fontWeight = FontWeight.SemiBold); if (id == choice.id) Glyph(Mark.Check, Teal, 18.dp) }
-            }
-        }
-        Text(stringResource(R.string.location_settings_help), color = Muted, fontSize = 14.sp, lineHeight = 22.sp)
-        WhiteCard {
-            Field(R.string.latitude, lat, numeric = true) { lat = it }; Field(R.string.longitude, lon, numeric = true) { lon = it }; Field(R.string.radius, radius, numeric = true) { radius = it }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.site_enabled), Modifier.weight(1f), fontSize = 16.sp); Switch(enabled, { enabled = it }, enabled = !vm.busy) }
-            ActionButton(stringResource(R.string.save_location), vm.busy, Mark.Check) { vm.saveSite(id, lat, lon, radius, enabled) }
-        }
     }
 }
 
